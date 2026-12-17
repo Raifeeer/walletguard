@@ -1,0 +1,10 @@
+# The sdist ships the library only. The tests, the demo agent, the arena and the
+# benchmark live in the git repo (several tests import arena_agent).
+include LICENSE README.md
+prune tests
+prune arena
+prune arena_agent
+prune bench
+prune results
+prune evidence
+prune assets

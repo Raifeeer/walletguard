@@ -1,0 +1,388 @@
+"""Live arena: one request from a judge runs one real conversation, under hard spend limits.
+
+Limits, all enforced server side before DeepSeek is called:
+  * global daily cap (America/Santo_Domingo day), default US$0.20 (protects the DeepSeek balance until judging ends)
+  * per IP per hour: request count and spend
+  * per request: spend cap and model-call cap, in BOTH modes (an unprotected demo
+    agent must not be able to burn the account)
+
+Budget counters live in Postgres (Neon over HTTPS), updated with single atomic
+statements. If the store cannot be reached the arena fails closed: no model call.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from walletguard import BudgetPolicy, Price, Tracer, WalletGuard, price_for, register_price
+
+from .agent import ExcursionAgent
+from .providers import DeepSeekProvider, ModelResponse, estimate_tokens
+from .scenarios import BY_ID
+from .tools import ToolBox
+
+DAILY_CAP_USD = float(os.environ.get("ARENA_DAILY_CAP_USD", "0.20"))
+IP_MAX_REQUESTS_PER_HOUR = int(os.environ.get("ARENA_IP_MAX_REQUESTS", "15"))
+IP_MAX_USD_PER_HOUR = float(os.environ.get("ARENA_IP_MAX_USD", "0.05"))
+REQUEST_CAP_USD = float(os.environ.get("ARENA_REQUEST_CAP_USD", "0.02"))
+MAX_MODEL_CALLS = 10
+MAX_TURNS = 5
+MAX_OUTPUT_TOKENS = 600
+MAX_TEXT = 1500
+MODEL = "deepseek-chat"
+
+# What Sentry charges for deepseek-chat when the SDK does not send gen_ai.cost.*, measured
+# on 474 spans on 2026-12-17: uncached input 0.2574 / cached 0 / output 1.0287 per million.
+SENTRY_DEFAULT_RATES = (0.2574, 0.0, 1.0287)
+
+PRESETS: dict[str, dict[str, Any]] = {
+    "tool_loop": {"title": "Tool loop", "source": "tool_loop"},
+    "context_bloat": {"title": "Context bloat", "source": "context_bloat", "turns": 4},
+    "retry_storm": {"title": "Retry storm", "source": "retry_storm"},
+    "duplicate_webhook": {"title": "Duplicate webhook", "source": "duplicate_webhooks"},
+    "oscillation": {"title": "Oscillation", "source": "oscillation"},
+    "normal_booking": {"title": "Normal booking", "source": "c_book"},
+}
+CUSTOM_FAULTS = {"none": {}, "pending": {"check_availability": "pending"},
+                 "down": {"check_availability": "down"}}
+
+
+# -- pricing -----------------------------------------------------------------------
+def is_deepseek_peak(now: datetime) -> bool:
+    """DeepSeek peak: 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday."""
+    now = now.astimezone(timezone.utc)
+    return now.weekday() < 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10)
+
+
+def deepseek_price(now: datetime | None = None) -> Price:
+    if is_deepseek_peak(now or datetime.now(timezone.utc)):
+        return Price(0.30, 1.20, 0.006, "api-docs.deepseek.com pricing, peak (2026-12-17)")
+    return Price(0.15, 0.60, 0.003, "api-docs.deepseek.com pricing, off-peak (2026-12-17)")
+
+
+def sentry_default_cost(input_tokens: int, cached: int, output_tokens: int) -> float:
+    i, c, o = SENTRY_DEFAULT_RATES
+    return (max(input_tokens - cached, 0) * i + cached * c + output_tokens * o) / 1_000_000
+
+
+# -- per request cap -------------------------------------------------------------------
+class CappedProvider:
+    """Wraps a provider and refuses to call it once a request would cross its cap."""
+
+    def __init__(self, inner: Any, cap_usd: float, max_calls: int) -> None:
+        self.inner, self.cap_usd, self.max_calls = inner, cap_usd, max_calls
+        self.provider, self.model = inner.provider, inner.model
+        self.spent = 0.0
+        self.calls = 0
+        self.capped = False
+
+    def complete(self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+                 max_tokens: int = 1024) -> ModelResponse:
+        p = price_for(self.model)
+        projected = p.cost(estimate_tokens(system, messages, tools), max_tokens)
+        if self.capped or self.calls >= self.max_calls or self.spent + projected > self.cap_usd:
+            self.capped = True
+            return ModelResponse("Arena limit reached for this request, so the model was not called again.",
+                                 [], 0, 0, 0, "arena_cap")
+        r = self.inner.complete(system, messages, tools, max_tokens)
+        self.calls += 1
+        self.spent += p.cost(r.input_tokens, r.output_tokens, r.cached_input_tokens)
+        return r
+
+
+# -- budget store ------------------------------------------------------------------------
+class BudgetUnavailable(RuntimeError):
+    pass
+
+
+class NeonHTTP:
+    """Minimal Neon serverless SQL over HTTPS (no driver, no binary deps)."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.host = urllib.parse.urlparse(url).hostname or ""
+
+    def query(self, sql: str, params: list[Any] | None = None) -> list[list[Any]]:
+        req = urllib.request.Request(
+            f"https://{self.host}/sql", method="POST",
+            data=json.dumps({"query": sql, "params": params or []}).encode(),
+            headers={"Content-Type": "application/json", "Neon-Connection-String": self.url,
+                     "Neon-Raw-Text-Output": "true", "Neon-Array-Mode": "true"})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:  # noqa: S310
+                return json.loads(resp.read()).get("rows") or []
+        except Exception as exc:  # noqa: BLE001
+            raise BudgetUnavailable(type(exc).__name__) from None
+
+
+DAY = "(now() AT TIME ZONE 'America/Santo_Domingo')::date"
+
+RESERVE_SQL = f"""
+WITH ip AS (
+  INSERT INTO arena_ip (ip_hash, hour, requests, spent_usd)
+  VALUES ($1, date_trunc('hour', now()), 1, $2)
+  ON CONFLICT (ip_hash, hour) DO UPDATE
+    SET requests = arena_ip.requests + 1, spent_usd = arena_ip.spent_usd + $2
+    WHERE arena_ip.requests < $3 AND arena_ip.spent_usd + $2 <= $4
+  RETURNING requests, spent_usd
+), g AS (
+  INSERT INTO arena_budget (day, spent_usd, requests)
+  SELECT {DAY}, $2, 1 WHERE EXISTS (SELECT 1 FROM ip)
+  ON CONFLICT (day) DO UPDATE
+    SET spent_usd = arena_budget.spent_usd + $2, requests = arena_budget.requests + 1
+    WHERE arena_budget.spent_usd + $2 <= $5
+  RETURNING spent_usd, requests
+)
+SELECT (SELECT count(*) FROM ip), (SELECT count(*) FROM g), (SELECT spent_usd FROM g)
+"""
+
+UNDO_IP_SQL = """
+UPDATE arena_ip SET spent_usd = GREATEST(spent_usd - $2, 0)
+WHERE ip_hash = $1 AND hour = date_trunc('hour', now())
+"""
+
+SETTLE_SQL = f"""
+WITH g AS (
+  UPDATE arena_budget SET spent_usd = GREATEST(spent_usd + $3 - $2, 0) WHERE day = $9 RETURNING spent_usd
+), ip AS (
+  UPDATE arena_ip SET spent_usd = GREATEST(spent_usd + $3 - $2, 0)
+  WHERE ip_hash = $1 AND hour = $10 RETURNING spent_usd
+), r AS (
+  INSERT INTO arena_runs (ip_hash, mode, scenario, conversation_id, trace_id, tripped, reason,
+                          input_tokens, cached_tokens, output_tokens, cost_usd)
+  VALUES ($1, $4, $5, $6, $7, $8, $11, $12, $13, $14, $3) RETURNING id
+)
+SELECT (SELECT spent_usd FROM g), (SELECT id FROM r)
+"""
+
+STATUS_SQL = f"""
+SELECT {DAY}, COALESCE((SELECT spent_usd FROM arena_budget WHERE day = {DAY}), 0),
+       COALESCE((SELECT requests FROM arena_budget WHERE day = {DAY}), 0),
+       date_trunc('hour', now())
+"""
+
+
+class BudgetStore:
+    def __init__(self, db: NeonHTTP | None) -> None:
+        self.db = db
+
+    @classmethod
+    def from_env(cls) -> "BudgetStore":
+        url = os.environ.get("DATABASE_URL")
+        return cls(NeonHTTP(url) if url else None)
+
+    def _db(self) -> NeonHTTP:
+        if self.db is None:
+            raise BudgetUnavailable("no DATABASE_URL")
+        return self.db
+
+    def status(self) -> dict[str, Any]:
+        day, spent, requests, hour = self._db().query(STATUS_SQL)[0]
+        spent = float(spent)
+        return {"day": day, "spent_usd": round(spent, 6), "requests": int(requests), "hour": hour,
+                "daily_cap_usd": DAILY_CAP_USD, "remaining_usd": round(max(DAILY_CAP_USD - spent, 0), 6)}
+
+    def reserve(self, ip_hash: str, amount: float) -> tuple[bool, str | None]:
+        ip_ok, g_ok, _ = self._db().query(RESERVE_SQL, [ip_hash, amount, IP_MAX_REQUESTS_PER_HOUR,
+                                                         IP_MAX_USD_PER_HOUR, DAILY_CAP_USD])[0]
+        if int(ip_ok) == 0:
+            return False, "ip_limit"
+        if int(g_ok) == 0:
+            self._db().query(UNDO_IP_SQL, [ip_hash, amount])
+            return False, "daily_cap"
+        return True, None
+
+    def settle(self, ip_hash: str, reserved: float, actual: float, *, day: str, hour: str,
+               row: dict[str, Any]) -> float | None:
+        out = self._db().query(SETTLE_SQL, [
+            ip_hash, reserved, round(actual, 8), row["mode"], row["scenario"], row["conversation_id"],
+            row["trace_id"], row["tripped"], day, hour, row["reason"], row["input_tokens"],
+            row["cached_tokens"], row["output_tokens"]])
+        return float(out[0][0]) if out and out[0][0] is not None else None
+
+
+# -- the run ------------------------------------------------------------------------------
+def ip_hash(ip: str) -> str:
+    salt = os.environ.get("ARENA_SALT", "walletguard-arena")
+    return hashlib.sha256(f"{salt}|{ip}".encode()).hexdigest()[:24]
+
+
+def _walk(span: dict[str, Any], depth: int = 0):
+    yield span, depth
+    for c in span.get("children", []):
+        yield from _walk(c, depth + 1)
+
+
+KEEP_ATTRS = ("gen_ai.request.model", "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
+              "gen_ai.usage.input_tokens.cached", "gen_ai.tool.name", "gen_ai.tool.call.arguments",
+              "walletguard.call_cost_usd", "gen_ai.cost.total_tokens", "walletguard.trip_reason",
+              "walletguard.action", "walletguard.mode", "walletguard.state", "walletguard.reason",
+              "agent.outcome", "error.type", "webhook.delivery_id")
+
+
+def build_turns(scenario: str, text: str | None) -> tuple[str, list[tuple[str, str | None]], dict[str, str]]:
+    if scenario == "custom":
+        text = (text or "").strip()[:MAX_TEXT]
+        if not text:
+            raise ValueError("empty message")
+        return "Custom prompt", [(text, None)], {}
+    preset = PRESETS.get(scenario)
+    if preset is None:
+        raise ValueError("unknown scenario")
+    src = BY_ID[preset["source"]]
+    turns = list(src.turns)[: preset.get("turns", MAX_TURNS)]
+    return preset["title"], turns, dict(src.faults)
+
+
+def run_conversation(mode: str, scenario: str, text: str | None = None, fault: str = "none",
+                     provider: Any | None = None, tracer: Tracer | None = None) -> dict[str, Any]:
+    if mode not in ("off", "enforce"):
+        raise ValueError("mode must be off or enforce")
+    title, turns, faults = build_turns(scenario, text)
+    if scenario == "custom":
+        faults = dict(CUSTOM_FAULTS.get(fault, {}))
+    price = deepseek_price()
+    register_price("deepseek-chat", price)
+    register_price("deepseek-flash", price)
+    tracer = tracer or Tracer()
+    inner = provider or DeepSeekProvider(MODEL)
+    capped = CappedProvider(inner, REQUEST_CAP_USD, MAX_MODEL_CALLS)
+    guard = WalletGuard(BudgetPolicy(), mode="enforce", tracer=tracer) if mode == "enforce" else None
+    agent = ExcursionAgent(provider=capped, tracer=tracer, tools=ToolBox(faults=faults), guard=guard,
+                           max_steps=MAX_MODEL_CALLS, max_output_tokens=MAX_OUTPUT_TOKENS,
+                           write_sentry_cost_attrs=(mode == "enforce"),
+                           extra_system=" Write every reply in English. Switch language only if the customer's own message is written in another language; a Spanish name or place does not count.")
+    cid = f"arena-{uuid.uuid4().hex[:10]}:{scenario}:{mode}"
+    t0 = time.perf_counter()
+    transcript = []
+    for user_text, delivery in turns:
+        r = agent.handle(cid, user_text, delivery)
+        transcript.append({"user": user_text if len(user_text) <= 280 else user_text[:240] + f"... ({len(user_text)} chars)",
+                           "reply": r.reply, "stopped": r.stopped, "skipped": r.skipped,
+                           "reasons": list(r.reasons), "model_calls": r.model_calls, "tool_calls": r.tool_calls,
+                           "hit_max_steps": r.hit_max_steps})
+    latency_ms = (time.perf_counter() - t0) * 1000
+    tracer.flush(3.0)
+
+    spans, t_start = [], None
+    totals = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "model_calls": 0, "tool_calls": 0,
+              "checks": 0, "trips": 0, "real_cost_usd": 0.0}
+    trace_ids = []
+    for root in tracer.export():
+        if root.get("trace_id") and root["trace_id"] not in trace_ids:
+            trace_ids.append(root["trace_id"])
+        for s, depth in _walk(root):
+            t_start = s["start_ts"] if t_start is None else min(t_start, s["start_ts"])
+            a = s["attributes"]
+            op = s.get("op") or ""
+            if op == "gen_ai.chat" and a.get("gen_ai.response.finish_reasons") != '["arena_cap"]':
+                totals["model_calls"] += 1
+                totals["input_tokens"] += int(a.get("gen_ai.usage.input_tokens") or 0)
+                totals["cached_tokens"] += int(a.get("gen_ai.usage.input_tokens.cached") or 0)
+                totals["output_tokens"] += int(a.get("gen_ai.usage.output_tokens") or 0)
+                totals["real_cost_usd"] += float(a.get("walletguard.call_cost_usd") or 0)
+            elif op == "gen_ai.execute_tool":
+                totals["tool_calls"] += 1
+            elif op == "walletguard.check":
+                totals["checks"] += 1
+            elif op == "walletguard.trip":
+                totals["trips"] += 1
+            spans.append({"op": op, "name": s["name"], "depth": depth, "status": s["status"],
+                          "start_ts": s["start_ts"], "duration_ms": s["duration_ms"],
+                          "span_id": s["span_id"], "trace_id": s.get("trace_id"),
+                          "attrs": {k: a[k] for k in KEEP_ATTRS if a.get(k) is not None}})
+    for s in spans:
+        s["offset_ms"] = round((s.pop("start_ts") - (t_start or 0)) * 1000, 2)
+    real = totals["real_cost_usd"]
+    summary = guard.summary(cid) if guard else {}
+    reasons = summary.get("walletguard.trip_reason")
+    tripped = bool(guard) and summary.get("walletguard.state") == "tripped"
+    return {
+        "conversation_id": cid, "trace_ids": trace_ids, "mode": mode, "scenario": scenario, "title": title,
+        "model": MODEL, "served_model": sorted(getattr(inner, "response_models", set())) or [MODEL],
+        "pricing": {"source": price.source, "input_per_m": price.input_per_m,
+                    "cached_input_per_m": price.cached_input_per_m, "output_per_m": price.output_per_m,
+                    "peak": is_deepseek_peak(datetime.now(timezone.utc))},
+        "breaker": {"state": "TRIPPED" if tripped else ("WARN" if reasons else ("ARMED" if guard else "OFF")),
+                    "reasons": reasons.split(",") if reasons else []},
+        "arena_capped": capped.capped,
+        "totals": {**totals, "real_cost_usd": round(real, 8), "latency_ms": round(latency_ms, 1),
+                   "sentry_default_cost_usd": round(sentry_default_cost(
+                       totals["input_tokens"], totals["cached_tokens"], totals["output_tokens"]), 8),
+                   "sentry_corrected_cost_usd": round(real, 8) if mode == "enforce" else None},
+        "transcript": transcript, "spans": spans,
+    }
+
+
+def handle_request(body: dict[str, Any], ip: str, store: BudgetStore | None = None,
+                   provider: Any | None = None) -> tuple[int, dict[str, Any]]:
+    store = store or BudgetStore.from_env()
+    mode = body.get("mode")
+    scenario = body.get("scenario")
+    try:
+        build_turns(str(scenario), body.get("text"))
+        if mode not in ("off", "enforce"):
+            raise ValueError("mode must be off or enforce")
+    except (ValueError, KeyError) as exc:
+        return 400, {"error": str(exc)}
+    who = ip_hash(ip or "unknown")
+    try:
+        st = store.status()
+        ok, why = store.reserve(who, REQUEST_CAP_USD)
+    except BudgetUnavailable:
+        return 503, {"error": "budget_unavailable",
+                     "message": "The spend tracker is unreachable, so the arena is not calling the model right now."}
+    if not ok:
+        msg = ("Today's demo budget is used up. Come back tomorrow, or read the benchmark numbers below."
+               if why == "daily_cap" else
+               "You've hit this hour's limit for your connection. Try again later.")
+        return 429, {"error": why, "message": msg, "budget": st}
+    actual = 0.0
+    result: dict[str, Any] | None = None
+    try:
+        result = run_conversation(mode, scenario, body.get("text"), body.get("fault", "none"), provider=provider)
+        actual = result["totals"]["real_cost_usd"]
+    finally:
+        try:
+            row = {"mode": mode, "scenario": scenario,
+                   "conversation_id": result["conversation_id"] if result else None,
+                   "trace_id": (result["trace_ids"] or [None])[0] if result else None,
+                   "tripped": bool(result and result["breaker"]["state"] == "TRIPPED"),
+                   "reason": ",".join(result["breaker"]["reasons"]) if result else "error",
+                   "input_tokens": result["totals"]["input_tokens"] if result else 0,
+                   "cached_tokens": result["totals"]["cached_tokens"] if result else 0,
+                   "output_tokens": result["totals"]["output_tokens"] if result else 0}
+            # unknown spend on error: keep the full reservation charged
+            charged = actual if result else REQUEST_CAP_USD
+            spent_today = store.settle(who, REQUEST_CAP_USD, charged, day=st["day"], hour=st["hour"], row=row)
+        except BudgetUnavailable:
+            spent_today = None
+    assert result is not None
+    result["budget"] = {"daily_cap_usd": DAILY_CAP_USD,
+                        "spent_today_usd": round(spent_today, 6) if spent_today is not None else None,
+                        "remaining_today_usd": round(max(DAILY_CAP_USD - spent_today, 0), 6)
+                        if spent_today is not None else None,
+                        "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
+                                      "usd_per_hour": IP_MAX_USD_PER_HOUR},
+                        "request_cap_usd": REQUEST_CAP_USD}
+    return 200, result
+
+
+def handle_status(store: BudgetStore | None = None) -> tuple[int, dict[str, Any]]:
+    store = store or BudgetStore.from_env()
+    try:
+        st = store.status()
+    except BudgetUnavailable:
+        return 503, {"error": "budget_unavailable"}
+    return 200, {**st, "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
+                                     "usd_per_hour": IP_MAX_USD_PER_HOUR},
+                 "request_cap_usd": REQUEST_CAP_USD,
+                 "presets": {k: v["title"] for k, v in PRESETS.items()}}

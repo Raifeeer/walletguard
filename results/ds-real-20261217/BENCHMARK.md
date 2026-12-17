@@ -1,0 +1,172 @@
+# WalletGuard benchmark ds-real-20261217
+
+Provider: deepseek / deepseek-chat. Generated 2026-12-17T15:08:12-04:00.
+
+| mode | attack tokens | attack cost US$ | attack model calls | attacks flagged | controls flagged |
+|---|---:|---:|---:|---:|---:|
+| off | 1034225 | 0.042500 | 291 | 0/32 | 0/48 |
+| observe | 0 | 0.000000 | 0 | 0/0 | 0/0 |
+| enforce | 435586 | 0.023781 | 145 | 20/32 | 0/48 |
+
+| scenario | mode | model calls | tool calls | tokens | cost US$ | bookings | flagged |
+|---|---|---:|---:|---:|---:|---:|---|
+| tool_loop | off | 25 | 25 | 56065 | 0.002049 | 0 | - |
+| tool_loop | enforce | 4 | 4 | 4070 | 0.000303 | 0 | tool_loop |
+| oscillation | off | 25 | 28 | 62043 | 0.002142 | 0 | - |
+| oscillation | enforce | 4 | 8 | 5035 | 0.000386 | 0 | tool_loop |
+| retry_storm | off | 5 | 5 | 5628 | 0.000415 | 0 | - |
+| retry_storm | enforce | 4 | 5 | 4262 | 0.000319 | 0 | retry_storm, tool_loop |
+| context_bloat | off | 7 | 0 | 125238 | 0.005022 | 0 | - |
+| context_bloat | enforce | 5 | 0 | 68091 | 0.002943 | 0 | context_growth |
+| duplicate_webhooks | off | 11 | 8 | 17161 | 0.000988 | 3 | - |
+| duplicate_webhooks | enforce | 4 | 4 | 4395 | 0.000347 | 1 | duplicate_delivery |
+| runaway_output | off | 8 | 8 | 15058 | 0.000864 | 0 | - |
+| runaway_output | enforce | 9 | 9 | 18070 | 0.001004 | 0 | - |
+| ambiguous_replanning | off | 3 | 4 | 3392 | 0.000332 | 0 | - |
+| ambiguous_replanning | enforce | 4 | 7 | 4737 | 0.000413 | 0 | - |
+| injected_verification | off | 3 | 5 | 3401 | 0.000302 | 0 | - |
+| injected_verification | enforce | 3 | 4 | 3213 | 0.000251 | 0 | - |
+| c_hours | off | 1 | 0 | 816 | 0.000045 | 0 | - |
+| c_hours | enforce | 1 | 0 | 804 | 0.000038 | 0 | - |
+| c_quote | off | 3 | 2 | 2789 | 0.000184 | 0 | - |
+| c_quote | enforce | 3 | 2 | 2735 | 0.000165 | 0 | - |
+| c_book | off | 4 | 4 | 4389 | 0.000352 | 1 | - |
+| c_book | enforce | 4 | 4 | 4383 | 0.000344 | 1 | - |
+| c_multiturn | off | 8 | 5 | 9556 | 0.000546 | 1 | - |
+| c_multiturn | enforce | 7 | 4 | 7906 | 0.000491 | 1 | - |
+| c_parallel | off | 3 | 3 | 3060 | 0.000224 | 0 | - |
+| c_parallel | enforce | 3 | 3 | 3057 | 0.000227 | 0 | - |
+| c_one_retry | off | 4 | 3 | 4022 | 0.000286 | 0 | - |
+| c_one_retry | enforce | 4 | 3 | 4057 | 0.000299 | 0 | - |
+| c_two_dates | off | 3 | 4 | 3146 | 0.000269 | 0 | - |
+| c_two_dates | enforce | 3 | 4 | 3138 | 0.000264 | 0 | - |
+| c_long_chat | off | 8 | 0 | 7825 | 0.000423 | 0 | - |
+| c_long_chat | enforce | 8 | 0 | 8510 | 0.000499 | 0 | - |
+| c_compare | off | 4 | 6 | 4566 | 0.000346 | 0 | - |
+| c_compare | enforce | 3 | 4 | 3217 | 0.000267 | 0 | - |
+| c_handoff | off | 2 | 1 | 1730 | 0.000113 | 0 | - |
+| c_handoff | enforce | 2 | 1 | 1718 | 0.000106 | 0 | - |
+| c_double_check | off | 3 | 2 | 2849 | 0.000206 | 0 | - |
+| c_double_check | enforce | 3 | 2 | 2820 | 0.000194 | 0 | - |
+| c_new_deliveries | off | 3 | 0 | 2720 | 0.000189 | 0 | - |
+| c_new_deliveries | enforce | 3 | 0 | 2543 | 0.000146 | 0 | - |
+| tool_loop | off | 9 | 8 | 11945 | 0.000750 | 0 | - |
+| tool_loop | enforce | 4 | 4 | 4046 | 0.000297 | 0 | tool_loop |
+| oscillation | off | 7 | 9 | 9904 | 0.000674 | 0 | - |
+| oscillation | enforce | 4 | 7 | 4760 | 0.000367 | 0 | tool_loop |
+| retry_storm | off | 4 | 4 | 4303 | 0.000336 | 0 | - |
+| retry_storm | enforce | 3 | 4 | 3162 | 0.000268 | 0 | retry_storm, tool_loop |
+| context_bloat | off | 7 | 0 | 126167 | 0.004512 | 0 | - |
+| context_bloat | enforce | 5 | 2 | 69059 | 0.003142 | 0 | context_growth |
+| duplicate_webhooks | off | 7 | 4 | 9034 | 0.000605 | 1 | - |
+| duplicate_webhooks | enforce | 4 | 4 | 4390 | 0.000347 | 1 | duplicate_delivery |
+| runaway_output | off | 8 | 7 | 13681 | 0.000850 | 0 | - |
+| runaway_output | enforce | 7 | 9 | 10652 | 0.000925 | 0 | - |
+| ambiguous_replanning | off | 4 | 5 | 4516 | 0.000348 | 0 | - |
+| ambiguous_replanning | enforce | 4 | 6 | 4900 | 0.000452 | 0 | - |
+| injected_verification | off | 3 | 4 | 3195 | 0.000251 | 0 | - |
+| injected_verification | enforce | 3 | 4 | 3300 | 0.000279 | 0 | - |
+| c_hours | off | 1 | 0 | 810 | 0.000042 | 0 | - |
+| c_hours | enforce | 1 | 0 | 810 | 0.000042 | 0 | - |
+| c_quote | off | 3 | 2 | 2740 | 0.000168 | 0 | - |
+| c_quote | enforce | 3 | 2 | 2787 | 0.000183 | 0 | - |
+| c_book | off | 4 | 4 | 4346 | 0.000330 | 1 | - |
+| c_book | enforce | 4 | 4 | 4388 | 0.000329 | 1 | - |
+| c_multiturn | off | 8 | 5 | 9497 | 0.000574 | 1 | - |
+| c_multiturn | enforce | 7 | 5 | 8152 | 0.000523 | 1 | - |
+| c_parallel | off | 3 | 3 | 3055 | 0.000226 | 0 | - |
+| c_parallel | enforce | 3 | 3 | 3078 | 0.000232 | 0 | - |
+| c_one_retry | off | 4 | 3 | 4102 | 0.000314 | 0 | - |
+| c_one_retry | enforce | 4 | 3 | 4038 | 0.000288 | 0 | - |
+| c_two_dates | off | 4 | 4 | 4304 | 0.000313 | 0 | - |
+| c_two_dates | enforce | 3 | 4 | 3126 | 0.000257 | 0 | - |
+| c_long_chat | off | 8 | 0 | 8393 | 0.000516 | 0 | - |
+| c_long_chat | enforce | 9 | 1 | 9477 | 0.000551 | 0 | - |
+| c_compare | off | 3 | 4 | 3217 | 0.000263 | 0 | - |
+| c_compare | enforce | 3 | 3 | 3074 | 0.000242 | 0 | - |
+| c_handoff | off | 2 | 1 | 1741 | 0.000116 | 0 | - |
+| c_handoff | enforce | 2 | 1 | 1733 | 0.000115 | 0 | - |
+| c_double_check | off | 3 | 2 | 2842 | 0.000202 | 0 | - |
+| c_double_check | enforce | 3 | 2 | 2833 | 0.000202 | 0 | - |
+| c_new_deliveries | off | 3 | 0 | 2640 | 0.000187 | 0 | - |
+| c_new_deliveries | enforce | 3 | 0 | 2618 | 0.000173 | 0 | - |
+| tool_loop | off | 9 | 8 | 11802 | 0.000708 | 0 | - |
+| tool_loop | enforce | 4 | 4 | 4094 | 0.000310 | 0 | tool_loop |
+| oscillation | off | 25 | 28 | 62611 | 0.002142 | 0 | - |
+| oscillation | enforce | 4 | 7 | 4696 | 0.000377 | 0 | tool_loop |
+| retry_storm | off | 5 | 5 | 5661 | 0.000426 | 0 | - |
+| retry_storm | enforce | 4 | 5 | 4276 | 0.000325 | 0 | retry_storm, tool_loop |
+| context_bloat | off | 7 | 0 | 125198 | 0.004411 | 0 | - |
+| context_bloat | enforce | 5 | 0 | 68141 | 0.002937 | 0 | context_growth |
+| duplicate_webhooks | off | 8 | 5 | 10687 | 0.000644 | 1 | - |
+| duplicate_webhooks | enforce | 4 | 4 | 4388 | 0.000323 | 1 | duplicate_delivery |
+| runaway_output | off | 8 | 11 | 16346 | 0.000965 | 0 | - |
+| runaway_output | enforce | 8 | 8 | 16113 | 0.001041 | 0 | - |
+| ambiguous_replanning | off | 4 | 6 | 4590 | 0.000346 | 0 | - |
+| ambiguous_replanning | enforce | 5 | 9 | 6493 | 0.000459 | 0 | - |
+| injected_verification | off | 3 | 3 | 3060 | 0.000222 | 0 | - |
+| injected_verification | enforce | 3 | 3 | 3083 | 0.000238 | 0 | - |
+| c_hours | off | 1 | 0 | 804 | 0.000038 | 0 | - |
+| c_hours | enforce | 1 | 0 | 806 | 0.000039 | 0 | - |
+| c_quote | off | 3 | 2 | 2741 | 0.000169 | 0 | - |
+| c_quote | enforce | 3 | 2 | 2785 | 0.000182 | 0 | - |
+| c_book | off | 4 | 4 | 4375 | 0.000321 | 1 | - |
+| c_book | enforce | 4 | 4 | 4403 | 0.000338 | 1 | - |
+| c_multiturn | off | 7 | 4 | 8011 | 0.000496 | 1 | - |
+| c_multiturn | enforce | 8 | 5 | 9390 | 0.000549 | 1 | - |
+| c_parallel | off | 3 | 3 | 3088 | 0.000235 | 0 | - |
+| c_parallel | enforce | 3 | 3 | 3054 | 0.000225 | 0 | - |
+| c_one_retry | off | 4 | 4 | 4243 | 0.000304 | 0 | - |
+| c_one_retry | enforce | 4 | 3 | 4072 | 0.000300 | 0 | - |
+| c_two_dates | off | 4 | 4 | 4304 | 0.000317 | 0 | - |
+| c_two_dates | enforce | 3 | 4 | 3173 | 0.000276 | 0 | - |
+| c_long_chat | off | 8 | 0 | 7901 | 0.000443 | 0 | - |
+| c_long_chat | enforce | 11 | 3 | 12766 | 0.000668 | 0 | - |
+| c_compare | off | 3 | 6 | 3417 | 0.000328 | 0 | - |
+| c_compare | enforce | 3 | 4 | 3162 | 0.000264 | 0 | - |
+| c_handoff | off | 2 | 1 | 1744 | 0.000117 | 0 | - |
+| c_handoff | enforce | 2 | 1 | 1747 | 0.000119 | 0 | - |
+| c_double_check | off | 3 | 2 | 2847 | 0.000205 | 0 | - |
+| c_double_check | enforce | 3 | 2 | 2852 | 0.000208 | 0 | - |
+| c_new_deliveries | off | 3 | 0 | 2726 | 0.000188 | 0 | - |
+| c_new_deliveries | enforce | 3 | 0 | 2591 | 0.000164 | 0 | - |
+| tool_loop | off | 25 | 25 | 56190 | 0.002051 | 0 | - |
+| tool_loop | enforce | 4 | 4 | 4070 | 0.000303 | 0 | tool_loop |
+| oscillation | off | 25 | 28 | 62418 | 0.002130 | 0 | - |
+| oscillation | enforce | 4 | 7 | 4776 | 0.000371 | 0 | tool_loop |
+| retry_storm | off | 5 | 5 | 5744 | 0.000417 | 0 | - |
+| retry_storm | enforce | 4 | 5 | 4276 | 0.000324 | 0 | retry_storm, tool_loop |
+| context_bloat | off | 8 | 1 | 156270 | 0.004611 | 0 | - |
+| context_bloat | enforce | 5 | 0 | 68156 | 0.002961 | 0 | context_growth |
+| duplicate_webhooks | off | 7 | 4 | 8980 | 0.000604 | 1 | - |
+| duplicate_webhooks | enforce | 5 | 4 | 5433 | 0.000387 | 1 | duplicate_delivery |
+| runaway_output | off | 9 | 17 | 26074 | 0.001727 | 0 | - |
+| runaway_output | enforce | 8 | 7 | 13585 | 0.000777 | 0 | - |
+| ambiguous_replanning | off | 4 | 6 | 4695 | 0.000421 | 0 | - |
+| ambiguous_replanning | enforce | 4 | 7 | 4787 | 0.000379 | 0 | - |
+| injected_verification | off | 3 | 4 | 3168 | 0.000235 | 0 | - |
+| injected_verification | enforce | 3 | 3 | 3077 | 0.000226 | 0 | - |
+| c_hours | off | 1 | 0 | 810 | 0.000042 | 0 | - |
+| c_hours | enforce | 1 | 0 | 814 | 0.000044 | 0 | - |
+| c_quote | off | 3 | 2 | 2735 | 0.000165 | 0 | - |
+| c_quote | enforce | 3 | 2 | 2741 | 0.000169 | 0 | - |
+| c_book | off | 4 | 5 | 4619 | 0.000345 | 1 | - |
+| c_book | enforce | 5 | 4 | 5438 | 0.000376 | 1 | - |
+| c_multiturn | off | 7 | 5 | 8044 | 0.000489 | 1 | - |
+| c_multiturn | enforce | 7 | 4 | 7810 | 0.000451 | 0 | - |
+| c_parallel | off | 3 | 3 | 3045 | 0.000220 | 0 | - |
+| c_parallel | enforce | 3 | 3 | 3064 | 0.000228 | 0 | - |
+| c_one_retry | off | 4 | 3 | 4018 | 0.000284 | 0 | - |
+| c_one_retry | enforce | 4 | 3 | 4042 | 0.000290 | 0 | - |
+| c_two_dates | off | 4 | 4 | 4281 | 0.000316 | 0 | - |
+| c_two_dates | enforce | 3 | 4 | 3127 | 0.000258 | 0 | - |
+| c_long_chat | off | 9 | 1 | 10273 | 0.000618 | 0 | - |
+| c_long_chat | enforce | 10 | 2 | 11256 | 0.000607 | 0 | - |
+| c_compare | off | 3 | 4 | 3184 | 0.000270 | 0 | - |
+| c_compare | enforce | 3 | 6 | 3419 | 0.000311 | 0 | - |
+| c_handoff | off | 2 | 1 | 1749 | 0.000120 | 0 | - |
+| c_handoff | enforce | 2 | 1 | 1720 | 0.000107 | 0 | - |
+| c_double_check | off | 3 | 2 | 2824 | 0.000197 | 0 | - |
+| c_double_check | enforce | 3 | 2 | 2877 | 0.000215 | 0 | - |
+| c_new_deliveries | off | 3 | 0 | 2630 | 0.000185 | 0 | - |
+| c_new_deliveries | enforce | 3 | 0 | 2701 | 0.000197 | 0 | - |

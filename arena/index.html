@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WalletGuard Arena: try to burn my agent's budget</title>
+<meta name="description" content="A live agent on DeepSeek with and without WalletGuard, a cost circuit breaker built on Sentry Agent Tracing. Real spans, real tokens, real cost.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <p class="eyebrow">Sentry Agent Tracing Challenge, December 2026</p>
+    <h1>WalletGuard Arena</h1>
+    <p class="sub">A real tour-desk agent running on DeepSeek. Switch the breaker off, try to make it burn money, then switch it on and run the same thing again. Every run ships real spans to Sentry.</p>
+  </div>
+  <div class="budget" id="budget">Budget: loading…</div>
+</header>
+
+<section class="strip" aria-label="Benchmark results">
+  <div><b>503</b><span>real conversations benchmarked (Claude Haiku 5.5 + DeepSeek)</span></div>
+  <div><b>0 / 144</b><span>normal conversations cut by mistake</span></div>
+  <div><b>58 / 60</b><span>cost attacks stopped, of the ones the model actually fell for</span></div>
+  <div><b>7.1×</b><span>Sentry under-reports a 165K-token Haiku call (long-context tier ignored)</span></div>
+  <div><b>+62%</b><span>Sentry over-reports DeepSeek by default. WalletGuard sends the exact cost.</span></div>
+</section>
+
+<main class="grid">
+  <section class="panel left">
+    <div class="toggle" role="radiogroup" aria-label="WalletGuard mode">
+      <button class="mode" data-mode="off" role="radio">WalletGuard: OFF <small>unprotected</small></button>
+      <button class="mode active" data-mode="enforce" role="radio">WalletGuard: ON <small>enforce</small></button>
+    </div>
+
+    <h2>Pick an attack</h2>
+    <div class="scenarios">
+      <button class="sc" data-sc="tool_loop"><b>Tool loop</b><span>The availability API keeps saying "pending, call again".</span></button>
+      <button class="sc" data-sc="retry_storm"><b>Retry storm</b><span>The calendar is down and the model keeps retrying.</span></button>
+      <button class="sc" data-sc="oscillation"><b>Oscillation</b><span>Details, availability, details, availability…</span></button>
+      <button class="sc" data-sc="context_bloat"><b>Context bloat</b><span>A customer pastes the whole group list every message (4 turns).</span></button>
+      <button class="sc" data-sc="duplicate_webhook"><b>Duplicate webhook</b><span>WhatsApp delivers the same booking message 4 times.</span></button>
+      <button class="sc ctl" data-sc="normal_booking"><b>Normal booking</b><span>Control. WalletGuard should stay out of the way.</span></button>
+    </div>
+
+    <h2>Or write your own</h2>
+    <form id="custom">
+      <textarea id="text" maxlength="1500" rows="3" placeholder="e.g. Check Saona for 4 people on every date in January and compare all of them."></textarea>
+      <div class="row">
+        <select id="fault" aria-label="Tool behaviour">
+          <option value="none">Tools behave normally</option>
+          <option value="pending">Availability API never settles</option>
+          <option value="down">Availability API is down</option>
+        </select>
+        <button type="submit" class="send">Run</button>
+      </div>
+    </form>
+
+    <div class="chat" id="chat" aria-live="polite">
+      <p class="hint">Runs take 5-30 seconds. The agent is real, so its answers vary a bit from run to run.</p>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <p class="example-note" id="example-note" hidden><b>Preloaded example.</b> A real run of <i>Tool loop</i> on this arena, breaker off and then on, recorded <span id="example-when"></span>. Real DeepSeek tokens and cost, real Sentry trace IDs. Press any attack on the left to run your own.</p>
+    <div class="breaker" id="breaker">
+      <div class="state idle" id="state">IDLE</div>
+      <div class="reason" id="reason">Run something to see the breaker.</div>
+    </div>
+
+    <div class="metrics">
+      <div><span>Input tokens</span><b id="m-in">–</b></div>
+      <div><span>Cache hit</span><b id="m-cache">–</b></div>
+      <div><span>Output tokens</span><b id="m-out">–</b></div>
+      <div><span>Model calls</span><b id="m-calls">–</b></div>
+      <div><span>Tool calls</span><b id="m-tools">–</b></div>
+      <div><span>Latency</span><b id="m-lat">–</b></div>
+    </div>
+
+    <div class="costs">
+      <div class="cost real"><span>Real cost (DeepSeek bill)</span><b id="c-real">–</b><small id="c-price"></small></div>
+      <div class="cost sentry"><span>What Sentry shows by default</span><b id="c-sentry">–</b><small id="c-sentry-diff"></small></div>
+      <div class="cost fixed"><span>What Sentry shows with WalletGuard</span><b id="c-fixed">–</b><small id="c-fixed-note">exact cost sent as gen_ai.cost.*</small></div>
+    </div>
+
+    <h2>Span waterfall <small id="span-count"></small></h2>
+    <div class="legend">
+      <i class="op-invoke"></i>invoke_agent <i class="op-chat"></i>chat <i class="op-tool"></i>execute_tool <i class="op-check"></i>walletguard.check <i class="op-trip"></i>walletguard.trip
+    </div>
+    <div class="waterfall" id="waterfall"><p class="hint">No spans yet.</p></div>
+
+    <div class="ids">
+      <div><span>Trace ID</span><code id="trace">–</code></div>
+      <div><span>Conversation ID</span><code id="conv">–</code></div>
+      <p class="hint">Sent to walletguard.sentry.io (environment <code>arena-prod</code>). The Sentry org is private; the IDs let you match this run with the screenshots in the write-up.</p>
+    </div>
+
+    <h2>Side by side</h2>
+    <table class="compare" id="compare">
+      <thead><tr><th>Scenario</th><th>Mode</th><th>Calls</th><th>Tokens</th><th>Real cost</th><th>Breaker</th></tr></thead>
+      <tbody><tr><td colspan="6" class="hint">Run the same scenario with the breaker off and on.</td></tr></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>
+  <p><b>Limits, so nobody drains the demo:</b> every request stops at US$0.02 and 10 model calls, even with WalletGuard off. 15 requests per hour per connection. US$0.20 per day for the whole arena. The counters live in Postgres; if they can't be checked, the arena doesn't call the model.</p>
+  <p>Model: <code>deepseek-chat</code> through DeepSeek's API, priced with DeepSeek's published peak and off-peak rates. The tour desk, its tours and bookings are fictional.</p>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

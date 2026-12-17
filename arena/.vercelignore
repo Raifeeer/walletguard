@@ -1,0 +1,5 @@
+sync.sh
+**/__pycache__
+*.pyc
+.env*
+.vercel

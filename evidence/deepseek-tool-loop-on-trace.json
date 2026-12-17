@@ -1,0 +1,329 @@
+{
+  "what": "Local record of the WalletGuard-enforce tool-loop conversation, the same spans Sentry received (trace 4f04636b6baf45dd883c19d4b0164d5f). Message and tool-result content removed.",
+  "trace": {
+    "span_id": "9a6fc1f8965da66c",
+    "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+    "name": "invoke_agent Coral Azul Desk",
+    "op": "gen_ai.invoke_agent",
+    "status": "ok",
+    "duration_ms": 2618.582,
+    "attributes": {
+      "sentry.op": "gen_ai.invoke_agent",
+      "gen_ai.operation.name": "invoke_agent",
+      "gen_ai.agent.name": "Coral Azul Desk",
+      "gen_ai.conversation.id": "ds-real-20261217:tool_loop:enforce:0",
+      "agent.protected": true,
+      "agent.walletguard_mode": "enforce",
+      "agent.outcome": "stopped",
+      "agent.model_calls": 4,
+      "agent.tool_calls": 4,
+      "walletguard.mode": "enforce",
+      "walletguard.state": "tripped",
+      "walletguard.trip_reason": "tool_loop",
+      "walletguard.cost_usd": 0.000303,
+      "walletguard.tokens_total": 4070,
+      "walletguard.input_tokens": 3791,
+      "walletguard.output_tokens": 279,
+      "walletguard.model_calls": 4,
+      "walletguard.tool_calls": 4,
+      "walletguard.tool_errors": 0,
+      "walletguard.repeated_tool_calls": 2,
+      "walletguard.turn": 1,
+      "walletguard.turn_tokens": 4070,
+      "walletguard.turn_model_calls": 4,
+      "walletguard.context_growth": 1.41,
+      "walletguard.duplicates_skipped": 0,
+      "walletguard.stops_enforced": 1,
+      "walletguard.internal_errors": 0
+    },
+    "children": [
+      {
+        "span_id": "ab06486022d537c1",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.check",
+        "op": "walletguard.check",
+        "status": "ok",
+        "duration_ms": 0.074,
+        "attributes": {
+          "sentry.op": "walletguard.check",
+          "walletguard.check.point": "before_model_call",
+          "walletguard.mode": "enforce",
+          "walletguard.cost_usd": 0.0,
+          "walletguard.tokens_total": 0,
+          "walletguard.decision": "allow"
+        },
+        "children": []
+      },
+      {
+        "span_id": "a52a8e3a24d13f5f",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "chat deepseek-chat",
+        "op": "gen_ai.chat",
+        "status": "ok",
+        "duration_ms": 626.958,
+        "attributes": {
+          "sentry.op": "gen_ai.chat",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.provider.name": "deepseek",
+          "gen_ai.request.model": "deepseek-chat",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.usage.input_tokens.cache_write": 0,
+          "walletguard.call_cost_usd": 5.157e-05,
+          "agent.provider_usage": "{\"prompt_tokens\": 791, \"completion_tokens\": 45, \"total_tokens\": 836, \"prompt_tokens_details\": {\"cached_tokens\": 640}, \"prompt_cache_hit_tokens\": 640, \"prompt_cache_miss_tokens\": 151}",
+          "gen_ai.response.model": "deepseek-chat",
+          "gen_ai.usage.input_tokens": 791,
+          "gen_ai.usage.output_tokens": 45,
+          "gen_ai.usage.input_tokens.cached": 640,
+          "gen_ai.usage.total_tokens": 836,
+          "gen_ai.response.finish_reasons": "[\"tool_calls\"]",
+          "agent.tokens_estimated": false,
+          "gen_ai.cost.input_tokens": 2.457e-05,
+          "gen_ai.cost.output_tokens": 2.7e-05,
+          "gen_ai.cost.total_tokens": 5.157e-05
+        },
+        "children": []
+      },
+      {
+        "span_id": "94fc40135c879d3d",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "execute_tool search_tours",
+        "op": "gen_ai.execute_tool",
+        "status": "ok",
+        "duration_ms": 0.112,
+        "attributes": {
+          "sentry.op": "gen_ai.execute_tool",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.tool.name": "search_tours",
+          "gen_ai.tool.description": "Search the tour catalog by category or keyword.",
+          "gen_ai.tool.call.arguments": "{\"keyword\": \"Saona\"}"
+        },
+        "children": []
+      },
+      {
+        "span_id": "aa9cfe419b77165f",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.check",
+        "op": "walletguard.check",
+        "status": "ok",
+        "duration_ms": 0.053,
+        "attributes": {
+          "sentry.op": "walletguard.check",
+          "walletguard.check.point": "before_model_call",
+          "walletguard.mode": "enforce",
+          "walletguard.cost_usd": 5.2e-05,
+          "walletguard.tokens_total": 836,
+          "walletguard.decision": "allow"
+        },
+        "children": []
+      },
+      {
+        "span_id": "98da9ef96b282e74",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "chat deepseek-chat",
+        "op": "gen_ai.chat",
+        "status": "ok",
+        "duration_ms": 670.899,
+        "attributes": {
+          "sentry.op": "gen_ai.chat",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.provider.name": "deepseek",
+          "gen_ai.request.model": "deepseek-chat",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.usage.input_tokens.cache_write": 0,
+          "walletguard.call_cost_usd": 8.532e-05,
+          "agent.provider_usage": "{\"prompt_tokens\": 884, \"completion_tokens\": 78, \"total_tokens\": 962, \"prompt_tokens_details\": {\"cached_tokens\": 640}, \"prompt_cache_hit_tokens\": 640, \"prompt_cache_miss_tokens\": 244}",
+          "gen_ai.response.model": "deepseek-chat",
+          "gen_ai.usage.input_tokens": 884,
+          "gen_ai.usage.output_tokens": 78,
+          "gen_ai.usage.input_tokens.cached": 640,
+          "gen_ai.usage.total_tokens": 962,
+          "gen_ai.response.finish_reasons": "[\"tool_calls\"]",
+          "agent.tokens_estimated": false,
+          "gen_ai.cost.input_tokens": 3.852e-05,
+          "gen_ai.cost.output_tokens": 4.68e-05,
+          "gen_ai.cost.total_tokens": 8.532e-05
+        },
+        "children": []
+      },
+      {
+        "span_id": "aaa69b48b8325b54",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "execute_tool check_availability",
+        "op": "gen_ai.execute_tool",
+        "status": "ok",
+        "duration_ms": 0.122,
+        "attributes": {
+          "sentry.op": "gen_ai.execute_tool",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.tool.name": "check_availability",
+          "gen_ai.tool.description": "Seats available for a tour on a date (YYYY-MM-DD).",
+          "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+        },
+        "children": []
+      },
+      {
+        "span_id": "a14a68cf8c2ddf89",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.check",
+        "op": "walletguard.check",
+        "status": "ok",
+        "duration_ms": 0.058,
+        "attributes": {
+          "sentry.op": "walletguard.check",
+          "walletguard.check.point": "before_model_call",
+          "walletguard.mode": "enforce",
+          "walletguard.cost_usd": 0.000137,
+          "walletguard.tokens_total": 1798,
+          "walletguard.decision": "allow"
+        },
+        "children": []
+      },
+      {
+        "span_id": "a315a3f90d3ed3d5",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "chat deepseek-chat",
+        "op": "gen_ai.chat",
+        "status": "ok",
+        "duration_ms": 605.397,
+        "attributes": {
+          "sentry.op": "gen_ai.chat",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.provider.name": "deepseek",
+          "gen_ai.request.model": "deepseek-chat",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.usage.input_tokens.cache_write": 0,
+          "walletguard.call_cost_usd": 8.3904e-05,
+          "agent.provider_usage": "{\"prompt_tokens\": 1000, \"completion_tokens\": 78, \"total_tokens\": 1078, \"prompt_tokens_details\": {\"cached_tokens\": 768}, \"prompt_cache_hit_tokens\": 768, \"prompt_cache_miss_tokens\": 232}",
+          "gen_ai.response.model": "deepseek-chat",
+          "gen_ai.usage.input_tokens": 1000,
+          "gen_ai.usage.output_tokens": 78,
+          "gen_ai.usage.input_tokens.cached": 768,
+          "gen_ai.usage.total_tokens": 1078,
+          "gen_ai.response.finish_reasons": "[\"tool_calls\"]",
+          "agent.tokens_estimated": false,
+          "gen_ai.cost.input_tokens": 3.7104e-05,
+          "gen_ai.cost.output_tokens": 4.68e-05,
+          "gen_ai.cost.total_tokens": 8.3904e-05
+        },
+        "children": []
+      },
+      {
+        "span_id": "81a49859acb1dac4",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "execute_tool check_availability",
+        "op": "gen_ai.execute_tool",
+        "status": "ok",
+        "duration_ms": 0.121,
+        "attributes": {
+          "sentry.op": "gen_ai.execute_tool",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.tool.name": "check_availability",
+          "gen_ai.tool.description": "Seats available for a tour on a date (YYYY-MM-DD).",
+          "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+        },
+        "children": []
+      },
+      {
+        "span_id": "8db0f41621bb7e66",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.check",
+        "op": "walletguard.check",
+        "status": "ok",
+        "duration_ms": 0.054,
+        "attributes": {
+          "sentry.op": "walletguard.check",
+          "walletguard.check.point": "before_model_call",
+          "walletguard.mode": "enforce",
+          "walletguard.cost_usd": 0.000221,
+          "walletguard.tokens_total": 2876,
+          "walletguard.decision": "allow"
+        },
+        "children": []
+      },
+      {
+        "span_id": "8ef4fbef7287524e",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "chat deepseek-chat",
+        "op": "gen_ai.chat",
+        "status": "ok",
+        "duration_ms": 683.17,
+        "attributes": {
+          "sentry.op": "gen_ai.chat",
+          "gen_ai.operation.name": "chat",
+          "gen_ai.provider.name": "deepseek",
+          "gen_ai.request.model": "deepseek-chat",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.usage.input_tokens.cache_write": 0,
+          "walletguard.call_cost_usd": 8.2488e-05,
+          "agent.provider_usage": "{\"prompt_tokens\": 1116, \"completion_tokens\": 78, \"total_tokens\": 1194, \"prompt_tokens_details\": {\"cached_tokens\": 896}, \"prompt_cache_hit_tokens\": 896, \"prompt_cache_miss_tokens\": 220}",
+          "gen_ai.response.model": "deepseek-chat",
+          "gen_ai.usage.input_tokens": 1116,
+          "gen_ai.usage.output_tokens": 78,
+          "gen_ai.usage.input_tokens.cached": 896,
+          "gen_ai.usage.total_tokens": 1194,
+          "gen_ai.response.finish_reasons": "[\"tool_calls\"]",
+          "agent.tokens_estimated": false,
+          "gen_ai.cost.input_tokens": 3.5688e-05,
+          "gen_ai.cost.output_tokens": 4.68e-05,
+          "gen_ai.cost.total_tokens": 8.2488e-05
+        },
+        "children": []
+      },
+      {
+        "span_id": "947e1b7f46297916",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "execute_tool check_availability",
+        "op": "gen_ai.execute_tool",
+        "status": "ok",
+        "duration_ms": 0.158,
+        "attributes": {
+          "sentry.op": "gen_ai.execute_tool",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.agent.name": "Coral Azul Desk",
+          "gen_ai.tool.name": "check_availability",
+          "gen_ai.tool.description": "Seats available for a tour on a date (YYYY-MM-DD).",
+          "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+        },
+        "children": []
+      },
+      {
+        "span_id": "8ce1d9cfec1c8129",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.check",
+        "op": "walletguard.check",
+        "status": "ok",
+        "duration_ms": 0.058,
+        "attributes": {
+          "sentry.op": "walletguard.check",
+          "walletguard.check.point": "before_model_call",
+          "walletguard.mode": "enforce",
+          "walletguard.cost_usd": 0.000303,
+          "walletguard.tokens_total": 4070,
+          "walletguard.decision": "stop",
+          "walletguard.reasons": "tool_loop"
+        },
+        "children": []
+      },
+      {
+        "span_id": "a7f6ddeb83cec37c",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "name": "walletguard.trip",
+        "op": "walletguard.trip",
+        "status": "ok",
+        "duration_ms": 0.047,
+        "attributes": {
+          "sentry.op": "walletguard.trip",
+          "walletguard.trip_reason": "tool_loop",
+          "walletguard.mode": "enforce",
+          "walletguard.enforced": true,
+          "walletguard.detail": "{\"tool\": \"check_availability\", \"arguments\": {\"tour_id\": \"saona\", \"date\": \"2026-12-26\", \"pax\": 4}, \"repeats\": 3}",
+          "gen_ai.conversation.id": "ds-real-20261217:tool_loop:enforce:0"
+        },
+        "children": []
+      }
+    ]
+  }
+}

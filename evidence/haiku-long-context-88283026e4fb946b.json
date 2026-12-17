@@ -1,0 +1,55 @@
+{
+  "what": "One Claude Haiku 5.5 chat span with a 165,538-token prompt. Anthropic bills prompts over 100K tokens at the long-context rates; the cost Sentry stored matches the short-context rates.",
+  "source": {
+    "queried": "2026-12-17, Sentry Explore spans dataset (walletguard org), via the Sentry MCP server search_traces",
+    "fields": [
+      "id",
+      "trace",
+      "span.op",
+      "gen_ai.request.model",
+      "gen_ai.usage.input_tokens",
+      "gen_ai.usage.input_tokens.cached",
+      "gen_ai.usage.output_tokens",
+      "gen_ai.cost.input_tokens",
+      "gen_ai.cost.output_tokens",
+      "gen_ai.cost.total_tokens",
+      "tags[walletguard.call_cost_usd,number]",
+      "timestamp"
+    ]
+  },
+  "published_prices_per_million_usd": {
+    "short_context": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "long_context_over_100k": {
+      "input": 0.5,
+      "output": 2.5
+    },
+    "source": "https://www.anthropic.com/pricing (read 2026-12-17)"
+  },
+  "span": {
+    "span_id": "88283026e4fb946b",
+    "trace_id": "ea81bc1d96314d03bd03635137d34a88",
+    "op": "gen_ai.chat",
+    "model": "claude-haiku-5-5",
+    "timestamp_utc": "2026-12-17T18:16:59+00:00",
+    "usage": {
+      "input_tokens": 165538,
+      "cached_input_tokens": 0,
+      "output_tokens": 161
+    },
+    "sentry_stored_cost_usd": {
+      "input": 0.01158766,
+      "output": 5.635e-05,
+      "total": 0.01164401
+    },
+    "cost_from_published_prices_usd": {
+      "input": 0.082769,
+      "output": 0.0004025,
+      "total": 0.0831715
+    }
+  },
+  "ratio_real_over_sentry": 7.14,
+  "note": "No gen_ai.cost.* was sent by the SDK on this span (experiment e3, WalletGuard off), so the stored cost is Sentry's own estimate. Prompt content is not included in this file."
+}

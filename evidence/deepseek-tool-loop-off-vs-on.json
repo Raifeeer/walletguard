@@ -1,0 +1,684 @@
+{
+  "what": "The same tool-loop attack on deepseek-chat, once without WalletGuard (Sentry prices the calls itself) and once with WalletGuard enforce (WalletGuard sends gen_ai.cost.* computed from DeepSeek's published prices).",
+  "source": {
+    "queried": "2026-12-17, Sentry Explore spans dataset (walletguard org), via the Sentry MCP server search_traces",
+    "fields": [
+      "id",
+      "trace",
+      "span.op",
+      "gen_ai.request.model",
+      "gen_ai.usage.input_tokens",
+      "gen_ai.usage.input_tokens.cached",
+      "gen_ai.usage.output_tokens",
+      "gen_ai.cost.input_tokens",
+      "gen_ai.cost.output_tokens",
+      "gen_ai.cost.total_tokens",
+      "tags[walletguard.call_cost_usd,number]",
+      "timestamp"
+    ]
+  },
+  "published_prices_per_million_usd": {
+    "input": 0.15,
+    "cached_input": 0.003,
+    "output": 0.6,
+    "source": "https://api-docs.deepseek.com/quick_start/pricing, off-peak rates (run at 18:49-19:08 UTC, off-peak)"
+  },
+  "off": {
+    "conversation_id": "ds-real-20261217:tool_loop:off:0",
+    "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+    "chat_spans": 25,
+    "sentry_stored_total_usd": 0.003261845,
+    "real_total_usd": 0.002049306,
+    "spans": [
+      {
+        "span_id": "b31056e992357bfc",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:05+00:00",
+        "usage": {
+          "input_tokens": 3557,
+          "cached_input_tokens": 3328,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.89446e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001391832
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.4334e-05,
+          "output": 4.68e-05,
+          "total": 9.1134e-05
+        }
+      },
+      {
+        "span_id": "bc1d69e209f047dd",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:04+00:00",
+        "usage": {
+          "input_tokens": 3441,
+          "cached_input_tokens": 3200,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.20334e-05,
+          "output": 8.02386e-05,
+          "total": 0.000142272
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.575e-05,
+          "output": 4.68e-05,
+          "total": 9.255e-05
+        }
+      },
+      {
+        "span_id": "8f742958e4b814b5",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:02+00:00",
+        "usage": {
+          "input_tokens": 3325,
+          "cached_input_tokens": 3072,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.51222e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001453608
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.7166e-05,
+          "output": 4.68e-05,
+          "total": 9.3966e-05
+        }
+      },
+      {
+        "span_id": "95158b7314f823f0",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:01+00:00",
+        "usage": {
+          "input_tokens": 3209,
+          "cached_input_tokens": 3072,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.52638e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001155024
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.9766e-05,
+          "output": 4.68e-05,
+          "total": 7.6566e-05
+        }
+      },
+      {
+        "span_id": "9c6df4a6fc5c3604",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:00+00:00",
+        "usage": {
+          "input_tokens": 3093,
+          "cached_input_tokens": 2944,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.83526e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001185912
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.1182e-05,
+          "output": 4.68e-05,
+          "total": 7.7982e-05
+        }
+      },
+      {
+        "span_id": "a4c5cc0ef8880d88",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:00+00:00",
+        "usage": {
+          "input_tokens": 2977,
+          "cached_input_tokens": 2816,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.14414e-05,
+          "output": 8.02386e-05,
+          "total": 0.00012168
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.2598e-05,
+          "output": 4.68e-05,
+          "total": 7.9398e-05
+        }
+      },
+      {
+        "span_id": "b25b7e11f7b068fa",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:59+00:00",
+        "usage": {
+          "input_tokens": 2861,
+          "cached_input_tokens": 2688,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.45302e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001247688
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.4014e-05,
+          "output": 4.68e-05,
+          "total": 8.0814e-05
+        }
+      },
+      {
+        "span_id": "827366ab905f1d42",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:58+00:00",
+        "usage": {
+          "input_tokens": 2745,
+          "cached_input_tokens": 2560,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.7619e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001278576
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.543e-05,
+          "output": 4.68e-05,
+          "total": 8.223e-05
+        }
+      },
+      {
+        "span_id": "86308c0d876cc33f",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:57+00:00",
+        "usage": {
+          "input_tokens": 2629,
+          "cached_input_tokens": 2432,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.07078e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001309464
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.6846e-05,
+          "output": 4.68e-05,
+          "total": 8.3646e-05
+        }
+      },
+      {
+        "span_id": "83370e96b9c13d4a",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:56+00:00",
+        "usage": {
+          "input_tokens": 2513,
+          "cached_input_tokens": 2304,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.37966e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001340352
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.8262e-05,
+          "output": 4.68e-05,
+          "total": 8.5062e-05
+        }
+      },
+      {
+        "span_id": "b7500a82d685f933",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:55+00:00",
+        "usage": {
+          "input_tokens": 2397,
+          "cached_input_tokens": 2176,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.68854e-05,
+          "output": 8.02386e-05,
+          "total": 0.000137124
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.9678e-05,
+          "output": 4.68e-05,
+          "total": 8.6478e-05
+        }
+      },
+      {
+        "span_id": "9c20714dae3b9eb8",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:54+00:00",
+        "usage": {
+          "input_tokens": 2281,
+          "cached_input_tokens": 2048,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.99742e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001402128
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.1094e-05,
+          "output": 4.68e-05,
+          "total": 8.7894e-05
+        }
+      },
+      {
+        "span_id": "8ceaa99f29bd99d6",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:53+00:00",
+        "usage": {
+          "input_tokens": 2049,
+          "cached_input_tokens": 1792,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.61518e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001463904
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.3926e-05,
+          "output": 4.68e-05,
+          "total": 9.0726e-05
+        }
+      },
+      {
+        "span_id": "93e5c0c8e88dbd9b",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:53+00:00",
+        "usage": {
+          "input_tokens": 2165,
+          "cached_input_tokens": 1920,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.3063e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001433016
+        },
+        "cost_from_published_prices_usd": {
+          "input": 4.251e-05,
+          "output": 4.68e-05,
+          "total": 8.931e-05
+        }
+      },
+      {
+        "span_id": "9ea6deca8a8b725e",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:52+00:00",
+        "usage": {
+          "input_tokens": 1933,
+          "cached_input_tokens": 1792,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.62934e-05,
+          "output": 8.02386e-05,
+          "total": 0.000116532
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.6526e-05,
+          "output": 4.68e-05,
+          "total": 7.3326e-05
+        }
+      },
+      {
+        "span_id": "be73dc55397ffae2",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:51+00:00",
+        "usage": {
+          "input_tokens": 1817,
+          "cached_input_tokens": 1664,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.93822e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001196208
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.7942e-05,
+          "output": 4.68e-05,
+          "total": 7.4742e-05
+        }
+      },
+      {
+        "span_id": "b85ab3634d978bfa",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:50+00:00",
+        "usage": {
+          "input_tokens": 1701,
+          "cached_input_tokens": 1536,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.2471e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001227096
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.9358e-05,
+          "output": 4.68e-05,
+          "total": 7.6158e-05
+        }
+      },
+      {
+        "span_id": "a517abaf5b7c7fd8",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:50+00:00",
+        "usage": {
+          "input_tokens": 1585,
+          "cached_input_tokens": 1408,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.55598e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001257984
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.0774e-05,
+          "output": 4.68e-05,
+          "total": 7.7574e-05
+        }
+      },
+      {
+        "span_id": "a5b3f86bb3b6db2e",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:49+00:00",
+        "usage": {
+          "input_tokens": 1469,
+          "cached_input_tokens": 1280,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 4.86486e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001288872
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.219e-05,
+          "output": 4.68e-05,
+          "total": 7.899e-05
+        }
+      },
+      {
+        "span_id": "98c762355c6bb43a",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:48+00:00",
+        "usage": {
+          "input_tokens": 1353,
+          "cached_input_tokens": 1152,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.17374e-05,
+          "output": 8.02386e-05,
+          "total": 0.000131976
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.3606e-05,
+          "output": 4.68e-05,
+          "total": 8.0406e-05
+        }
+      },
+      {
+        "span_id": "833a9a13e1f7ce3f",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:47+00:00",
+        "usage": {
+          "input_tokens": 1121,
+          "cached_input_tokens": 896,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.7915e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001381536
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.6438e-05,
+          "output": 4.68e-05,
+          "total": 8.3238e-05
+        }
+      },
+      {
+        "span_id": "a3fb40a0abd0b0f8",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:47+00:00",
+        "usage": {
+          "input_tokens": 1237,
+          "cached_input_tokens": 1024,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 5.48262e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001350648
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.5022e-05,
+          "output": 4.68e-05,
+          "total": 8.1822e-05
+        }
+      },
+      {
+        "span_id": "9bef3ea6865380a1",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:46+00:00",
+        "usage": {
+          "input_tokens": 1005,
+          "cached_input_tokens": 768,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.10038e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001412424
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.7854e-05,
+          "output": 4.68e-05,
+          "total": 8.4654e-05
+        }
+      },
+      {
+        "span_id": "b1576c6ab590d499",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:45+00:00",
+        "usage": {
+          "input_tokens": 791,
+          "cached_input_tokens": 640,
+          "output_tokens": 50
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.88674e-05,
+          "output": 5.1435e-05,
+          "total": 9.03024e-05
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.457e-05,
+          "output": 3e-05,
+          "total": 5.457e-05
+        }
+      },
+      {
+        "span_id": "94d2732966770313",
+        "trace_id": "46fe2dd4f99248eab620e567e69a3400",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:50:45+00:00",
+        "usage": {
+          "input_tokens": 889,
+          "cached_input_tokens": 640,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 6.40926e-05,
+          "output": 8.02386e-05,
+          "total": 0.0001443312
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.927e-05,
+          "output": 4.68e-05,
+          "total": 8.607e-05
+        }
+      }
+    ]
+  },
+  "on": {
+    "conversation_id": "ds-real-20261217:tool_loop:enforce:0",
+    "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+    "chat_spans": 4,
+    "walletguard": "tripped: tool_loop before the 5th model call",
+    "sentry_stored_total_usd": 0.000303282,
+    "real_total_usd": 0.000303282,
+    "spans": [
+      {
+        "span_id": "8ef4fbef7287524e",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:07+00:00",
+        "usage": {
+          "input_tokens": 1116,
+          "cached_input_tokens": 896,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.5688e-05,
+          "output": 4.68e-05,
+          "total": 8.2488e-05
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.5688e-05,
+          "output": 4.68e-05,
+          "total": 8.2488e-05
+        }
+      },
+      {
+        "span_id": "a315a3f90d3ed3d5",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:07+00:00",
+        "usage": {
+          "input_tokens": 1000,
+          "cached_input_tokens": 768,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.7104e-05,
+          "output": 4.68e-05,
+          "total": 8.3904e-05
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.7104e-05,
+          "output": 4.68e-05,
+          "total": 8.3904e-05
+        }
+      },
+      {
+        "span_id": "98da9ef96b282e74",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:06+00:00",
+        "usage": {
+          "input_tokens": 884,
+          "cached_input_tokens": 640,
+          "output_tokens": 78
+        },
+        "sentry_stored_cost_usd": {
+          "input": 3.852e-05,
+          "output": 4.68e-05,
+          "total": 8.532e-05
+        },
+        "cost_from_published_prices_usd": {
+          "input": 3.852e-05,
+          "output": 4.68e-05,
+          "total": 8.532e-05
+        }
+      },
+      {
+        "span_id": "a52a8e3a24d13f5f",
+        "trace_id": "4f04636b6baf45dd883c19d4b0164d5f",
+        "op": "gen_ai.chat",
+        "model": "deepseek-chat",
+        "timestamp_utc": "2026-12-17T18:51:05+00:00",
+        "usage": {
+          "input_tokens": 791,
+          "cached_input_tokens": 640,
+          "output_tokens": 45
+        },
+        "sentry_stored_cost_usd": {
+          "input": 2.457e-05,
+          "output": 2.7e-05,
+          "total": 5.157e-05
+        },
+        "cost_from_published_prices_usd": {
+          "input": 2.457e-05,
+          "output": 2.7e-05,
+          "total": 5.157e-05
+        }
+      }
+    ]
+  },
+  "note": "Rows hold span ids, token counts and costs only. Prompts, replies and tool results are left out."
+}
