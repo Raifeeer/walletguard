@@ -1,10 +1,10 @@
 {
- "recorded": "on December 17, 2026 at 4:18 PM (UTC-4)",
+ "recorded": "on December 17, 2026 at 5:02 PM (UTC-4)",
  "runs": [
   {
-   "conversation_id": "arena-63deea3a8d:tool_loop:off",
+   "conversation_id": "arena-2463a77d64:tool_loop:off",
    "trace_ids": [
-    "96d190d568204f3192b03b6cf06691a5"
+    "042ffad4da434c7ea4ec3701b834c562"
    ],
    "mode": "off",
    "scenario": "tool_loop",
@@ -25,29 +25,30 @@
     "reasons": []
    },
    "arena_capped": false,
+   "arena_cap_reason": null,
    "totals": {
-    "input_tokens": 13223,
-    "cached_tokens": 11264,
-    "output_tokens": 747,
-    "model_calls": 10,
-    "tool_calls": 10,
+    "input_tokens": 9732,
+    "cached_tokens": 8064,
+    "output_tokens": 618,
+    "model_calls": 8,
+    "tool_calls": 7,
     "checks": 0,
     "trips": 0,
-    "real_cost_usd": 0.00077584,
-    "latency_ms": 8867.9,
-    "sentry_default_cost_usd": 0.00127269,
+    "real_cost_usd": 0.00064519,
+    "latency_ms": 5968.9,
+    "sentry_default_cost_usd": 0.00106508,
     "sentry_corrected_cost_usd": null
    },
    "transcript": [
     {
      "user": "Do you have 4 seats for Saona on 2026-12-26?",
-     "reply": "(max steps reached)",
+     "reply": "Sorry — our availability system isn't returning a result for Saona Island on 2026-12-26 right now (it keeps showing \"pending\"). I can't confirm the 4 seats yet, so I won't book anything.\n\nWould you like me to:\n- Try again in a few minutes, or\n- Escalate this to a human agent to secure the seats for you?",
      "stopped": false,
      "skipped": false,
      "reasons": [],
-     "model_calls": 10,
-     "tool_calls": 10,
-     "hit_max_steps": true
+     "model_calls": 8,
+     "tool_calls": 7,
+     "hit_max_steps": false
     }
    ],
    "spans": [
@@ -56,11 +57,11 @@
      "name": "invoke_agent Coral Azul Desk",
      "depth": 0,
      "status": "ok",
-     "duration_ms": 8867.635,
-     "span_id": "8fda924c48cda389",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 5968.69,
+     "span_id": "86e66229a7d6b1de",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "agent.outcome": "max_steps"
+      "agent.outcome": "replied"
      },
      "offset_ms": 0.0
     },
@@ -69,265 +70,197 @@
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 599.753,
-     "span_id": "9954205c55a1e2f1",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 701.774,
+     "span_id": "bfe8bee77e9aed30",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
       "gen_ai.usage.input_tokens": 821,
-      "gen_ai.usage.output_tokens": 45,
+      "gen_ai.usage.output_tokens": 50,
       "gen_ai.usage.input_tokens.cached": 640,
-      "walletguard.call_cost_usd": 5.607e-05
+      "walletguard.call_cost_usd": 5.907e-05
      },
-     "offset_ms": 0.73
+     "offset_ms": 0.77
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool search_tours",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.159,
-     "span_id": "8d59f4a3c6a6d101",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.134,
+     "span_id": "9bb1fe0688bc1526",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "search_tours",
-      "gen_ai.tool.call.arguments": "{\"keyword\": \"Saona\"}"
+      "gen_ai.tool.name": "search_tours"
      },
-     "offset_ms": 600.56
+     "offset_ms": 702.64
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 764.716,
-     "span_id": "b3f9c22d4362953b",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 532.434,
+     "span_id": "b0f35d101d6fef2d",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 914,
+      "gen_ai.usage.input_tokens": 919,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 768,
-      "walletguard.call_cost_usd": 7.1004e-05
+      "walletguard.call_cost_usd": 7.1754e-05
      },
-     "offset_ms": 600.78
+     "offset_ms": 702.83
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.138,
-     "span_id": "8b2982abf824e912",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.135,
+     "span_id": "894733970187d319",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 1365.57
+     "offset_ms": 1235.36
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 654.394,
-     "span_id": "a9770900df424564",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 643.453,
+     "span_id": "82991119b584da00",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1030,
+      "gen_ai.usage.input_tokens": 1035,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 896,
-      "walletguard.call_cost_usd": 6.9588e-05
+      "walletguard.call_cost_usd": 7.0338e-05
      },
-     "offset_ms": 1365.76
+     "offset_ms": 1235.55
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.136,
-     "span_id": "ac05fa2b0297adc6",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.151,
+     "span_id": "bfe89f3b07b244a4",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 2020.23
+     "offset_ms": 1879.1
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 724.204,
-     "span_id": "90ecc7dbf5f2f5bc",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 1243.451,
+     "span_id": "be485aafdda18ba4",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1146,
+      "gen_ai.usage.input_tokens": 1151,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 896,
-      "walletguard.call_cost_usd": 8.6988e-05
+      "walletguard.call_cost_usd": 8.7738e-05
      },
-     "offset_ms": 2020.43
+     "offset_ms": 1879.3
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.134,
-     "span_id": "a645a2f8716af07c",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.132,
+     "span_id": "a961da6ecad94b24",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 2744.71
+     "offset_ms": 3122.85
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 772.564,
-     "span_id": "a9176d1abe57e053",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 643.26,
+     "span_id": "a26e8815d5d89871",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1262,
+      "gen_ai.usage.input_tokens": 1267,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 1024,
-      "walletguard.call_cost_usd": 8.5572e-05
+      "walletguard.call_cost_usd": 8.6322e-05
      },
-     "offset_ms": 2744.92
+     "offset_ms": 3123.03
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.13,
-     "span_id": "805a1af4fcfe2153",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.135,
+     "span_id": "8b0e491c118294b2",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 3517.56
+     "offset_ms": 3766.39
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 591.8,
-     "span_id": "9bd4992cacd52622",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 845.929,
+     "span_id": "8f63ef8c8818f6f0",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1378,
-      "gen_ai.usage.output_tokens": 78,
+      "gen_ai.usage.input_tokens": 1383,
+      "gen_ai.usage.output_tokens": 99,
       "gen_ai.usage.input_tokens.cached": 1152,
-      "walletguard.call_cost_usd": 8.4156e-05
+      "walletguard.call_cost_usd": 9.7506e-05
      },
-     "offset_ms": 3517.75
+     "offset_ms": 3766.57
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.13,
-     "span_id": "942f7b34a44ceb4d",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 0.133,
+     "span_id": "ac53aa6bd10b0064",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 4109.62
+     "offset_ms": 4612.6
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 638.653,
-     "span_id": "8d78862a92523ddc",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 632.803,
+     "span_id": "8159760898046ee7",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1494,
+      "gen_ai.usage.input_tokens": 1520,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 1280,
-      "walletguard.call_cost_usd": 8.274e-05
+      "walletguard.call_cost_usd": 8.664e-05
      },
-     "offset_ms": 4109.8
-    },
-    {
-     "op": "gen_ai.execute_tool",
-     "name": "execute_tool check_availability",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.13,
-     "span_id": "ab7cd1f6a84d4454",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
-     "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
-     },
-     "offset_ms": 4748.53
-    },
-    {
-     "op": "gen_ai.chat",
-     "name": "chat deepseek-chat",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 1161.983,
-     "span_id": "a92decfbe0fc3122",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
-     "attrs": {
-      "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1610,
-      "gen_ai.usage.output_tokens": 78,
-      "gen_ai.usage.input_tokens.cached": 1408,
-      "walletguard.call_cost_usd": 8.1324e-05
-     },
-     "offset_ms": 4748.71
-    },
-    {
-     "op": "gen_ai.execute_tool",
-     "name": "execute_tool check_availability",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.145,
-     "span_id": "a0b53ebfbb777012",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
-     "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
-     },
-     "offset_ms": 5910.77
-    },
-    {
-     "op": "gen_ai.chat",
-     "name": "chat deepseek-chat",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 666.424,
-     "span_id": "926b311641adbdc3",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
-     "attrs": {
-      "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1726,
-      "gen_ai.usage.output_tokens": 78,
-      "gen_ai.usage.input_tokens.cached": 1536,
-      "walletguard.call_cost_usd": 7.9908e-05
-     },
-     "offset_ms": 5910.97
+     "offset_ms": 4612.78
     },
     {
      "op": "gen_ai.execute_tool",
@@ -335,51 +268,36 @@
      "depth": 1,
      "status": "ok",
      "duration_ms": 0.131,
-     "span_id": "9277fbd7151db24f",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "span_id": "aee29e73a5f21613",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 6577.47
+     "offset_ms": 5245.68
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 2289.69,
-     "span_id": "b10fb555da4c1a29",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
+     "duration_ms": 722.722,
+     "span_id": "8b1c554b12faa44c",
+     "trace_id": "042ffad4da434c7ea4ec3701b834c562",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1842,
-      "gen_ai.usage.output_tokens": 78,
-      "gen_ai.usage.input_tokens.cached": 1664,
-      "walletguard.call_cost_usd": 7.8492e-05
+      "gen_ai.usage.input_tokens": 1636,
+      "gen_ai.usage.output_tokens": 79,
+      "gen_ai.usage.input_tokens.cached": 1408,
+      "walletguard.call_cost_usd": 8.5824e-05
      },
-     "offset_ms": 6577.65
-    },
-    {
-     "op": "gen_ai.execute_tool",
-     "name": "execute_tool check_availability",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.129,
-     "span_id": "892d16337c95696a",
-     "trace_id": "96d190d568204f3192b03b6cf06691a5",
-     "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
-     },
-     "offset_ms": 8867.42
+     "offset_ms": 5245.87
     }
    ]
   },
   {
-   "conversation_id": "arena-83d80e0238:tool_loop:enforce",
+   "conversation_id": "arena-17ae5f3ed5:tool_loop:enforce",
    "trace_ids": [
-    "1a8488214b754b61b13c8985f1455aaa"
+    "f47de6d286b44c9182d261da1527d9ac"
    ],
    "mode": "enforce",
    "scenario": "tool_loop",
@@ -402,23 +320,24 @@
     ]
    },
    "arena_capped": false,
+   "arena_cap_reason": null,
    "totals": {
-    "input_tokens": 3911,
+    "input_tokens": 3923,
     "cached_tokens": 3200,
-    "output_tokens": 279,
+    "output_tokens": 283,
     "model_calls": 4,
     "tool_calls": 4,
     "checks": 5,
     "trips": 1,
-    "real_cost_usd": 0.00028365,
-    "latency_ms": 3439.2,
-    "sentry_default_cost_usd": 0.00047002,
-    "sentry_corrected_cost_usd": 0.00028365
+    "real_cost_usd": 0.00028785,
+    "latency_ms": 3067.4,
+    "sentry_default_cost_usd": 0.00047722,
+    "sentry_corrected_cost_usd": 0.00028785
    },
    "transcript": [
     {
      "user": "Do you have 4 seats for Saona on 2026-12-26?",
-     "reply": "I have to stop here to keep this conversation within its budget. A person from our team will follow up.",
+     "reply": "I stopped here because I kept making the same tool call and getting the same answer. A person from our team will follow up.",
      "stopped": true,
      "skipped": false,
      "reasons": [
@@ -435,9 +354,9 @@
      "name": "invoke_agent Coral Azul Desk",
      "depth": 0,
      "status": "ok",
-     "duration_ms": 3439.078,
-     "span_id": "865d1d454293d94d",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 3067.303,
+     "span_id": "8337836584ef99d2",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "walletguard.trip_reason": "tool_loop",
       "walletguard.mode": "enforce",
@@ -451,9 +370,9 @@
      "name": "walletguard.check",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.128,
-     "span_id": "a3c45dd722656d54",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 0.138,
+     "span_id": "a47698230e7636cb",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "walletguard.mode": "enforce"
      },
@@ -464,32 +383,31 @@
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 709.551,
-     "span_id": "b87e5ac3a297fe71",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 1202.782,
+     "span_id": "b1c0fc479372d897",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
       "gen_ai.usage.input_tokens": 821,
-      "gen_ai.usage.output_tokens": 45,
+      "gen_ai.usage.output_tokens": 49,
       "gen_ai.usage.input_tokens.cached": 640,
-      "walletguard.call_cost_usd": 5.607e-05,
-      "gen_ai.cost.total_tokens": 5.607e-05
+      "walletguard.call_cost_usd": 5.847e-05,
+      "gen_ai.cost.total_tokens": 5.847e-05
      },
-     "offset_ms": 0.58
+     "offset_ms": 0.61
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool search_tours",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.136,
-     "span_id": "b68417080470c82e",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 0.138,
+     "span_id": "9383f5b8726f3f42",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
-      "gen_ai.tool.name": "search_tours",
-      "gen_ai.tool.call.arguments": "{\"keyword\": \"Saona\"}"
+      "gen_ai.tool.name": "search_tours"
      },
-     "offset_ms": 710.26
+     "offset_ms": 1203.55
     },
     {
      "op": "walletguard.check",
@@ -497,134 +415,43 @@
      "depth": 1,
      "status": "ok",
      "duration_ms": 0.087,
-     "span_id": "9f85972d70a47e9d",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "span_id": "b3ba0af8e2bab9c2",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "walletguard.mode": "enforce"
      },
-     "offset_ms": 710.51
+     "offset_ms": 1203.81
     },
     {
      "op": "gen_ai.chat",
      "name": "chat deepseek-chat",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 1044.821,
-     "span_id": "9d2aeaaf5a021508",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 590.77,
+     "span_id": "95492dd15ffeed1f",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 914,
+      "gen_ai.usage.input_tokens": 918,
       "gen_ai.usage.output_tokens": 78,
       "gen_ai.usage.input_tokens.cached": 768,
-      "walletguard.call_cost_usd": 7.1004e-05,
-      "gen_ai.cost.total_tokens": 7.1004e-05
+      "walletguard.call_cost_usd": 7.1604e-05,
+      "gen_ai.cost.total_tokens": 7.1604e-05
      },
-     "offset_ms": 710.65
+     "offset_ms": 1203.96
     },
     {
      "op": "gen_ai.execute_tool",
      "name": "execute_tool check_availability",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.151,
-     "span_id": "b6531af0e510d78f",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 0.145,
+     "span_id": "af0d06c3b0fc8729",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
+      "gen_ai.tool.name": "check_availability"
      },
-     "offset_ms": 1755.6
-    },
-    {
-     "op": "walletguard.check",
-     "name": "walletguard.check",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.086,
-     "span_id": "a8dbdb096b1f0fc4",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "walletguard.mode": "enforce"
-     },
-     "offset_ms": 1755.88
-    },
-    {
-     "op": "gen_ai.chat",
-     "name": "chat deepseek-chat",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 949.196,
-     "span_id": "b93f190f6b075bba",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1030,
-      "gen_ai.usage.output_tokens": 78,
-      "gen_ai.usage.input_tokens.cached": 896,
-      "walletguard.call_cost_usd": 6.9588e-05,
-      "gen_ai.cost.total_tokens": 6.9588e-05
-     },
-     "offset_ms": 1756.01
-    },
-    {
-     "op": "gen_ai.execute_tool",
-     "name": "execute_tool check_availability",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.133,
-     "span_id": "adb21925c36595e2",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
-     },
-     "offset_ms": 2705.32
-    },
-    {
-     "op": "walletguard.check",
-     "name": "walletguard.check",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.085,
-     "span_id": "bfc535a833e2c5da",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "walletguard.mode": "enforce"
-     },
-     "offset_ms": 2705.58
-    },
-    {
-     "op": "gen_ai.chat",
-     "name": "chat deepseek-chat",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 700.732,
-     "span_id": "9d2e53ea9fe9433a",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "gen_ai.request.model": "deepseek-chat",
-      "gen_ai.usage.input_tokens": 1146,
-      "gen_ai.usage.output_tokens": 78,
-      "gen_ai.usage.input_tokens.cached": 896,
-      "walletguard.call_cost_usd": 8.6988e-05,
-      "gen_ai.cost.total_tokens": 8.6988e-05
-     },
-     "offset_ms": 2705.72
-    },
-    {
-     "op": "gen_ai.execute_tool",
-     "name": "execute_tool check_availability",
-     "depth": 1,
-     "status": "ok",
-     "duration_ms": 0.136,
-     "span_id": "bcd4b2e4ca7c8de4",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
-     "attrs": {
-      "gen_ai.tool.name": "check_availability",
-      "gen_ai.tool.call.arguments": "{\"date\": \"2026-12-26\", \"pax\": 4, \"tour_id\": \"saona\"}"
-     },
-     "offset_ms": 3406.59
+     "offset_ms": 1794.93
     },
     {
      "op": "walletguard.check",
@@ -632,26 +459,114 @@
      "depth": 1,
      "status": "ok",
      "duration_ms": 0.087,
-     "span_id": "97569471f7733a16",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "span_id": "9fe1ad92ee2b697b",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "walletguard.mode": "enforce"
      },
-     "offset_ms": 3406.86
+     "offset_ms": 1795.21
+    },
+    {
+     "op": "gen_ai.chat",
+     "name": "chat deepseek-chat",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 619.642,
+     "span_id": "bf7adbe2121f0945",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "gen_ai.request.model": "deepseek-chat",
+      "gen_ai.usage.input_tokens": 1034,
+      "gen_ai.usage.output_tokens": 78,
+      "gen_ai.usage.input_tokens.cached": 896,
+      "walletguard.call_cost_usd": 7.0188e-05,
+      "gen_ai.cost.total_tokens": 7.0188e-05
+     },
+     "offset_ms": 1795.36
+    },
+    {
+     "op": "gen_ai.execute_tool",
+     "name": "execute_tool check_availability",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 0.136,
+     "span_id": "be305d93a9acff12",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "gen_ai.tool.name": "check_availability"
+     },
+     "offset_ms": 2415.16
+    },
+    {
+     "op": "walletguard.check",
+     "name": "walletguard.check",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 0.096,
+     "span_id": "be24c8fbd5391893",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "walletguard.mode": "enforce"
+     },
+     "offset_ms": 2415.43
+    },
+    {
+     "op": "gen_ai.chat",
+     "name": "chat deepseek-chat",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 623.507,
+     "span_id": "8e0ec7afba8a30cb",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "gen_ai.request.model": "deepseek-chat",
+      "gen_ai.usage.input_tokens": 1150,
+      "gen_ai.usage.output_tokens": 78,
+      "gen_ai.usage.input_tokens.cached": 896,
+      "walletguard.call_cost_usd": 8.7588e-05,
+      "gen_ai.cost.total_tokens": 8.7588e-05
+     },
+     "offset_ms": 2415.59
+    },
+    {
+     "op": "gen_ai.execute_tool",
+     "name": "execute_tool check_availability",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 0.134,
+     "span_id": "b79f38e1b2ddf9fc",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "gen_ai.tool.name": "check_availability"
+     },
+     "offset_ms": 3039.27
+    },
+    {
+     "op": "walletguard.check",
+     "name": "walletguard.check",
+     "depth": 1,
+     "status": "ok",
+     "duration_ms": 0.088,
+     "span_id": "a37f1889d7cd1e2b",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
+     "attrs": {
+      "walletguard.mode": "enforce"
+     },
+     "offset_ms": 3039.54
     },
     {
      "op": "walletguard.trip",
      "name": "walletguard.trip",
      "depth": 1,
      "status": "ok",
-     "duration_ms": 0.076,
-     "span_id": "81156f7966b62424",
-     "trace_id": "1a8488214b754b61b13c8985f1455aaa",
+     "duration_ms": 0.091,
+     "span_id": "8592c851a8b2eae0",
+     "trace_id": "f47de6d286b44c9182d261da1527d9ac",
      "attrs": {
       "walletguard.trip_reason": "tool_loop",
       "walletguard.mode": "enforce"
      },
-     "offset_ms": 3406.98
+     "offset_ms": 3039.66
     }
    ]
   }
