@@ -53,17 +53,20 @@ class ProviderError(RuntimeError):
     pass
 
 
-# The arena runs on Vercel with maxDuration=60s: one 20 s attempt plus one retry
-# (and a 2 s pause) stays well under it. The offline benchmark can pass more.
+# Read at call time, so the arena can lower them (it sets HTTP_RETRIES = 0 to stay
+# inside Vercel's 60 s limit). Timeouts are never retried: the provider may already be
+# generating, and a second attempt would bill twice.
 HTTP_TIMEOUT_S = 20
 HTTP_RETRIES = 1
 
 
-def _http_post(url: str, headers: dict[str, str], body: dict[str, Any], retries: int = HTTP_RETRIES,
-               timeout: float = HTTP_TIMEOUT_S) -> dict[str, Any]:
-    """POST with backoff on 429/5xx/timeouts. Error bodies are kept short and never include headers."""
+def _http_post(url: str, headers: dict[str, str], body: dict[str, Any], retries: int | None = None,
+               timeout: float | None = None) -> dict[str, Any]:
+    """POST with backoff on 429/5xx answers. Error bodies are kept short and never include headers."""
     import time
     import urllib.error
+    retries = HTTP_RETRIES if retries is None else retries
+    timeout = HTTP_TIMEOUT_S if timeout is None else timeout
     last: Exception | None = None
     for attempt in range(retries + 1):
         req = urllib.request.Request(url, data=json.dumps(body).encode(),
@@ -77,7 +80,7 @@ def _http_post(url: str, headers: dict[str, str], body: dict[str, Any], retries:
             if exc.code not in (408, 409, 429, 500, 502, 503, 504, 529):
                 raise last from exc
         except (urllib.error.URLError, TimeoutError) as exc:
-            last = ProviderError(f"network: {exc}")
+            raise ProviderError(f"network: {type(exc).__name__}") from None
         if attempt < retries:
             time.sleep(min(2 ** (attempt + 1), 8))
     raise last  # type: ignore[misc]

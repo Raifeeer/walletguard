@@ -22,6 +22,9 @@ class GuardDecision:
     enforced: bool = False
     fail_open: bool = False
     message: str | None = None
+    # Set by before_model_call when the call is allowed: the id of the cost reserved
+    # for it. Pass it back to after_model_call (or release_call if the call fails).
+    call_id: str | None = None
 
     @property
     def should_stop(self) -> bool:

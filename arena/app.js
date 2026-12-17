@@ -89,7 +89,9 @@
       if (t.skipped) addMsg("sys", null, "Duplicate delivery skipped by WalletGuard (no model call).");
       else addMsg("bot", "Agent" + (t.hit_max_steps ? " · hit max steps" : ""), t.reply || "(no reply)", t.stopped ? "stop" : "");
     }
-    if (j.arena_capped) addMsg("sys", null, "Arena per-request cap reached. This is the demo's own safety net, not WalletGuard.");
+    if (j.arena_capped) addMsg("sys", null, j.arena_cap_reason === "time_limit"
+      ? "Arena time limit reached, so no new model call started. This is the demo's own limit, not WalletGuard."
+      : "Arena per-request cap reached. This is the demo's own safety net, not WalletGuard.");
 
     const st = $("state"), b = j.breaker.state;
     st.className = "state " + (b === "TRIPPED" ? "tripped" : b === "OFF" ? "off" : "armed");
@@ -114,7 +116,7 @@
     if (t.sentry_corrected_cost_usd == null) {
       $("c-fixed").textContent = "not sent"; $("c-fixed-note").textContent = "breaker off, so Sentry prices it itself";
     } else {
-      $("c-fixed").textContent = usd(t.sentry_corrected_cost_usd); $("c-fixed-note").textContent = "exact cost sent as gen_ai.cost.* (0% off)";
+      $("c-fixed").textContent = usd(t.sentry_corrected_cost_usd); $("c-fixed-note").textContent = "price-table cost sent as gen_ai.cost.*, which Sentry keeps";
     }
 
     waterfall(j.spans);

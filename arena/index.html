@@ -21,11 +21,11 @@
 </header>
 
 <section class="strip" aria-label="Benchmark results">
-  <div><b>503</b><span>real conversations benchmarked (Claude Haiku 5.5 + DeepSeek)</span></div>
+  <div><b>480</b><span>benchmark conversations on Claude Haiku 5.5 and DeepSeek</span></div>
   <div><b>0 / 144</b><span>normal conversations cut by mistake</span></div>
-  <div><b>58 / 60</b><span>cost attacks stopped, of the ones the model actually fell for</span></div>
-  <div><b>7.1×</b><span>Sentry under-reports a 165K-token Haiku call (long-context tier ignored)</span></div>
-  <div><b>+62%</b><span>Sentry over-reports DeepSeek by default. WalletGuard sends the exact cost.</span></div>
+  <div><b>58 / 96</b><span>cost attacks stopped, all 8 attack types counted</span></div>
+  <div><b>7.1×</b><span>below Anthropic's long-context rate: how Sentry priced a 165K-token Haiku call</span></div>
+  <div><b>+62%</b><span>Sentry's default DeepSeek price on the benchmark. WalletGuard sends the price-table cost.</span></div>
 </section>
 
 <main class="grid">
@@ -59,7 +59,7 @@
     </form>
 
     <div class="chat" id="chat" aria-live="polite">
-      <p class="hint">Runs take 5-30 seconds. The agent is real, so its answers vary a bit from run to run.</p>
+      <p class="hint">Runs usually take 10-45 seconds; no new model call starts after 35. The agent is real, so its answers vary from run to run.</p>
     </div>
   </section>
 

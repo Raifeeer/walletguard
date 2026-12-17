@@ -5,19 +5,35 @@ detectors and answers with a GuardDecision:
 
     decision = guard.begin_turn(cid, delivery_id=msg_id)    # duplicate webhooks
     while True:
-        decision = guard.before_model_call(cid, model, estimated_input_tokens)
-        if decision.should_stop: break                       # the only cut point
-        ... call the model ...
-        guard.after_model_call(cid, model, input_tokens, output_tokens, ...)
+        decision = guard.before_model_call(cid, model, estimated_input_tokens,
+                                           max_output_tokens=max_tokens)
+        if decision.should_stop: break                       # the cut point for spend
+        try: ... call the model ...
+        except: guard.release_call(cid, decision.call_id); raise
+        guard.after_model_call(cid, model, input_tokens, output_tokens, ...,
+                               call_id=decision.call_id)
         for each tool call the model asked for:
-            guard.before_tool_call(cid, name, args)          # never cuts here
-            ... run the tool ...
+            d = guard.before_tool_call(cid, name, args)      # skip past the tool limit
+            ... run the tool, or return a synthetic tool_result if d.should_stop ...
             guard.after_tool_call(cid, name, args, ok=...)
     guard.end_turn(cid)                                      # walletguard.* on invoke_agent
 
 Detectors fire on events and queue a breach; it is enforced at the next
 before_model_call, so a tool never gets cut off half way and every tool_use
 the model issued still receives its tool_result.
+
+Stops latch. In enforce mode, once a conversation is stopped (any reason except a
+skipped duplicate delivery), every later begin_turn, before_model_call and
+before_tool_call answers stop until you call reset(conversation_id). A breaker that
+lets the next call through is not a breaker.
+
+Spend is reserved, not just counted. before_model_call adds the worst-case cost of
+the call (estimated input + max_output_tokens at list price) to an in-flight total
+and checks spent + in flight + this call against max_usd_per_conversation, all under
+the lock. after_model_call swaps the reservation for the real cost; release_call
+drops it if the call failed. So 50 concurrent calls in one conversation cannot all
+pass the check before any of them is billed. The cap is as good as the estimate:
+pass the max_tokens you send to the provider.
 
 Every hook is fail-open: if WalletGuard itself raises, the agent is allowed to
 continue and the internal error is reported to Sentry.
@@ -34,6 +50,7 @@ table, so Sentry shows the real bill instead of its own estimate.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import json
 import threading
@@ -45,7 +62,7 @@ from . import policy as P
 from .decision import GuardDecision
 from .policy import BudgetPolicy
 from .pricing import price_for
-from .tracing import SpanHandle, Tracer
+from .tracing import SpanHandle, Tracer, args_fingerprint
 
 Mode = Literal["observe", "enforce"]
 
@@ -76,6 +93,10 @@ class ConversationState:
     turn_tool_calls: int = 0
     turn_sigs: list[str] = field(default_factory=list)
     turn_stopped: bool = False
+    # latch and reservations
+    latched: tuple[str, ...] = ()
+    in_flight: OrderedDict = field(default_factory=OrderedDict)   # call_id -> reserved USD
+    next_call: int = 0
     # breaches
     pending: dict[str, dict[str, Any]] = field(default_factory=dict)
     conversation_stop: str | None = None
@@ -137,7 +158,14 @@ class WalletGuard:
             if st is None:
                 st = self.conversations[conversation_id] = ConversationState(conversation_id)
                 while self.max_conversations and len(self.conversations) > self.max_conversations:
-                    self.conversations.popitem(last=False)
+                    # Drop the oldest conversation that is not stopped, so eviction cannot
+                    # quietly un-stop a conversation the breaker tripped.
+                    victim = next((k for k, v in self.conversations.items()
+                                   if not v.latched and k != conversation_id), None)
+                    if victim is None:
+                        self.conversations.popitem(last=False)
+                    else:
+                        del self.conversations[victim]
             else:
                 self.conversations.move_to_end(conversation_id)
             return st
@@ -158,42 +186,108 @@ class WalletGuard:
                 return decision
             st.seen_deliveries.add(delivery_id)
         st.start_turn()
-        if st.conversation_stop and self.mode == "enforce":
-            return self._decide(st, {st.conversation_stop: {"carried_over": True}}, point="begin_turn",
+        if st.latched and self.mode == "enforce":
+            return self._decide(st, {r: {"latched": True} for r in st.latched}, point="begin_turn",
                                 alert=False)
         return GuardDecision.allow()
 
     @_fail_open
+    def reset(self, conversation_id: str, *, clear_spend: bool = False) -> None:
+        """Re-arm a stopped conversation (for example after a person took over).
+
+        Spend and token counters are kept unless clear_spend=True, so a conversation stopped
+        for its USD budget trips again on the next call unless you clear them.
+        """
+        st = self.state(conversation_id)
+        st.latched = ()
+        st.conversation_stop = None
+        st.turn_stopped = False
+        st.pending = {}
+        if clear_spend:
+            st.cost_usd = 0.0
+            st.input_tokens = st.output_tokens = st.cached_input_tokens = 0
+            st.turn_tokens = st.turn_model_calls = st.turn_tool_calls = 0
+            st.prompt_series = []
+            st.truncations = 0
+            st.consecutive_failures = Counter()
+            st.turn_sigs = []
+
+    @_fail_open
     def before_model_call(self, conversation_id: str, model: str,
-                          estimated_input_tokens: int = 0) -> GuardDecision:
+                          estimated_input_tokens: int = 0, *,
+                          max_output_tokens: int | None = None) -> GuardDecision:
         st = self.state(conversation_id)
         pol = self.policy
         breaches = dict(st.pending)
         st.pending = {k: v for k, v in st.pending.items() if k in P.CONVERSATION_LEVEL}
-        if st.turn_model_calls >= pol.max_model_calls_per_turn:
-            breaches[P.MODEL_CALLS_PER_TURN] = {"model_calls": st.turn_model_calls,
+        calls = st.turn_model_calls + len(st.in_flight)
+        if calls >= pol.max_model_calls_per_turn:
+            breaches[P.MODEL_CALLS_PER_TURN] = {"model_calls": calls,
                                                 "limit": pol.max_model_calls_per_turn}
-        if estimated_input_tokens:
-            price = price_for(model, pol.prices)
-            projected = st.cost_usd + price.cost(estimated_input_tokens, 0)
-            if projected > pol.max_usd_per_conversation:
-                breaches[P.PROJECTED_OVERSPEND] = {"projected_usd": round(projected, 6),
-                                                   "limit_usd": pol.max_usd_per_conversation}
+        # Reserve the worst case of this call before it runs (see module docstring).
+        out_cap = pol.max_output_tokens_per_call if max_output_tokens is None else max_output_tokens
+        price = price_for(model, pol.prices)
+        reserve = price.cost(max(int(estimated_input_tokens or 0), 0), max(int(out_cap or 0), 0))
+        in_flight = sum(st.in_flight.values())
+        projected = st.cost_usd + in_flight + reserve
+        if projected > pol.max_usd_per_conversation:
+            breaches[P.PROJECTED_OVERSPEND] = {"projected_usd": round(projected, 6),
+                                               "spent_usd": round(st.cost_usd, 6),
+                                               "in_flight_usd": round(in_flight, 6),
+                                               "limit_usd": pol.max_usd_per_conversation}
+        if st.latched and self.mode == "enforce":
+            for r in st.latched:
+                breaches.setdefault(r, {"latched": True})
         decision = self._decide(st, breaches, point="before_model_call")
-        return decision
+        if decision.should_stop:
+            return decision
+        st.next_call += 1
+        call_id = f"c{st.next_call}"
+        st.in_flight[call_id] = reserve
+        return dataclasses.replace(decision, call_id=call_id)
+
+    @_fail_open
+    def release_call(self, conversation_id: str, call_id: str | None = None) -> None:
+        """Drop the reservation of a model call that failed before it was billed."""
+        st = self.state(conversation_id)
+        self._pop_reservation(st, call_id)
+
+    @staticmethod
+    def _pop_reservation(st: ConversationState, call_id: str | None) -> None:
+        if call_id is not None:
+            st.in_flight.pop(call_id, None)
+        elif st.in_flight:
+            st.in_flight.popitem(last=False)
 
     @_fail_open
     def after_model_call(self, conversation_id: str, model: str, input_tokens: int,
                          output_tokens: int, cached_input_tokens: int = 0,
                          finish_reason: str | None = None, cache_write_tokens: int = 0,
-                         span: SpanHandle | None = None) -> None:
+                         span: SpanHandle | None = None, call_id: str | None = None) -> None:
         st = self.state(conversation_id)
         pol = self.policy
         price = price_for(model, pol.prices)
+        input_tokens = max(int(input_tokens or 0), 0)
+        output_tokens = max(int(output_tokens or 0), 0)
+        cached_input_tokens = min(max(int(cached_input_tokens or 0), 0), input_tokens)
+        cache_write_tokens = max(int(cache_write_tokens or 0), 0)
+        self._pop_reservation(st, call_id)
+        self._account(st, price, model, input_tokens, output_tokens, cached_input_tokens,
+                      finish_reason, cache_write_tokens)
+        # Tracing after accounting: a failing span write must not lose the spend.
         target = span or self.tracer.current()
         if self.write_sentry_cost and target is not None and target.op == "gen_ai.chat":
-            target.record_usage(model, input_tokens, output_tokens, cached_input_tokens,
-                                cache_write_tokens, prices=pol.prices)
+            try:
+                target.record_usage(model, input_tokens, output_tokens, cached_input_tokens,
+                                    cache_write_tokens, prices=pol.prices)
+            except Exception as exc:  # noqa: BLE001
+                self.internal_errors += 1
+                self.tracer.capture_internal(exc)
+
+    def _account(self, st: ConversationState, price: Any, model: str, input_tokens: int,
+                 output_tokens: int, cached_input_tokens: int, finish_reason: str | None,
+                 cache_write_tokens: int) -> None:
+        pol = self.policy
         st.model_calls += 1
         st.turn_model_calls += 1
         st.input_tokens += input_tokens
@@ -245,14 +339,26 @@ class WalletGuard:
 
         repeats = st.turn_sigs.count(sig)
         if repeats >= pol.repeat_threshold:
-            st.pending[P.TOOL_LOOP] = {"tool": name, "arguments": arguments or {}, "repeats": repeats}
+            # Arguments are content: keep them only when the tracer records content.
+            args = ({"arguments": arguments or {}} if self.tracer.record_content
+                    else {"args_fingerprint": args_fingerprint(arguments)})
+            st.pending[P.TOOL_LOOP] = {"tool": name, **args, "repeats": repeats}
         osc = self._oscillation(st.turn_sigs)
         if osc:
             st.pending[P.OSCILLATION] = osc
-        if st.turn_tool_calls > pol.max_tool_calls_per_turn:
+        over = st.turn_tool_calls > pol.max_tool_calls_per_turn
+        if over:
             st.pending[P.TOOL_CALLS_PER_TURN] = {"tool_calls": st.turn_tool_calls,
                                                  "limit": pol.max_tool_calls_per_turn}
-        # Never cut here: the model already asked for this call.
+        # A running tool is never interrupted. Past the per-turn tool limit, or once the
+        # conversation is stopped, enforce mode answers skip: the agent returns a synthetic
+        # tool_result instead of running the tool (the model still gets an answer per tool_use).
+        if self.mode == "enforce" and (over or st.latched):
+            breaches = {r: {"latched": True} for r in st.latched}
+            if over:
+                breaches[P.TOOL_CALLS_PER_TURN] = st.pending[P.TOOL_CALLS_PER_TURN]
+            d = self._decide(st, breaches, point="before_tool_call", action="skip")
+            return dataclasses.replace(d, message="Skipped by WalletGuard: tool call limit for this request.")
         return GuardDecision.allow()
 
     @_fail_open
@@ -345,6 +451,8 @@ class WalletGuard:
             return GuardDecision.allow()
         reasons = tuple(sorted(breaches))
         for reason in reasons:
+            if breaches[reason].get("latched"):
+                continue  # already recorded when it tripped
             st.trips.append({"reason": reason, "turn": st.turns, "point": point,
                              "enforced": enforce, "detail": breaches[reason]})
             if enforce and reason in P.CONVERSATION_LEVEL:
@@ -366,5 +474,10 @@ class WalletGuard:
         if enforce:
             st.turn_stopped = True
             st.stops_enforced += 1
+            if action == "stop":
+                st.latched = tuple(sorted(set(st.latched) | set(reasons)))
+        message = None
+        if enforce:
+            message = self.policy.stop_message or P.stop_text(reasons)
         return GuardDecision(action=action, reasons=reasons, detail=breaches, enforced=enforce,
-                             message=self.policy.stop_message if enforce else None)
+                             message=message)

@@ -12,13 +12,13 @@ Model: claude-haiku-5-5 (Anthropic list price $0.10 / $0.50 per million input / 
 | Attacks: real cost | $0.277198 | $0.179105 (-35.4%) |
 | Attacks: model calls | 365 | 292 |
 | Attacks: mean latency per conversation | 9.48 s | 7.15 s |
-| Attacks stopped | - | 38/64 (59%); 38/40 of the ones that actually happened (95%) |
+| Attacks stopped | - | 38/64 (59%) |
 | Controls: real cost | $0.088726 | $0.085546 |
 | Controls: false stops | - | **0/96** |
 | Controls: mean latency | 4.34 s | 4.33 s |
-| walletguard.check overhead (in Sentry) | - | 0.020 ms mean, 0.030 ms p95 (a chat call: 1,328 ms) |
+| WalletGuard overhead per agent step | - | 0.077 ms median, 0.09 ms p95 with sentry-sdk spans; see OVERHEAD-20261217.md (a chat call: 1,328 ms) |
 
-Per attack (8 repetitions): tool_loop 8/8, oscillation 8/8, context_bloat 8/8 (-41% cost), duplicate_webhooks 8/8 (24 duplicate deliveries skipped, -49% cost), retry_storm 6/8. For runaway_output, ambiguous_replanning and injected_verification the real model didn't take the bait (same cost with and without protection), so there was nothing to stop.
+Per attack (8 repetitions): tool_loop 8/8, oscillation 8/8, context_bloat 8/8 (-41% cost), duplicate_webhooks 8/8 (24 duplicate deliveries skipped, -49% cost), retry_storm 6/8. runaway_output, ambiguous_replanning and injected_verification: 0/8 each. The model mostly didn't take the bait (replanning and the injection ended in about 3 calls), and runaway output stayed under the truncation threshold; its protected runs cost 5% more ($0.020627 off, $0.021685 enforce).
 
 ## What I found in Sentry (with IDs)
 

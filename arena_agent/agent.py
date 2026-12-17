@@ -88,19 +88,27 @@ class ExcursionAgent:
             hist = self.history.setdefault(conversation_id, [])
             hist.append({"role": "user", "content": text})
             for _step in range(self.max_steps):
+                call_id = None
                 if g is not None:
                     d = g.before_model_call(conversation_id, model,
-                                            estimate_tokens(SYSTEM_PROMPT, hist, TOOL_DEFINITIONS))
+                                            estimate_tokens(SYSTEM_PROMPT, hist, TOOL_DEFINITIONS),
+                                            max_output_tokens=self.max_output_tokens)
                     if d.should_stop:
                         result.stopped, result.reasons, result.reply = True, d.reasons, d.message
                         hist.append({"role": "assistant", "content": d.message or ""})
                         break
-                resp = self._chat(hist, model)
+                    call_id = d.call_id
+                try:
+                    resp = self._chat(hist, model)
+                except BaseException:
+                    if g is not None:
+                        g.release_call(conversation_id, call_id)
+                    raise
                 result.model_calls += 1
                 if g is not None:
                     g.after_model_call(conversation_id, model, resp.input_tokens, resp.output_tokens,
                                        resp.cached_input_tokens, resp.finish_reason,
-                                       cache_write_tokens=resp.cache_write_tokens)
+                                       cache_write_tokens=resp.cache_write_tokens, call_id=call_id)
                 hist.append({"role": "assistant", "content": resp.text,
                              "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments}
                                             for c in resp.tool_calls]})
@@ -110,7 +118,11 @@ class ExcursionAgent:
                 for call in resp.tool_calls:
                     result.tool_calls += 1
                     if g is not None:
-                        g.before_tool_call(conversation_id, call.name, call.arguments)
+                        td = g.before_tool_call(conversation_id, call.name, call.arguments)
+                        if td.should_stop:
+                            hist.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                                         "content": json.dumps({"error": td.message}), "is_error": True})
+                            continue
                     ok, content, err = self._tool(call.name, call.arguments)
                     if g is not None:
                         g.after_tool_call(conversation_id, call.name, call.arguments, ok=ok, error_type=err)
@@ -146,8 +158,10 @@ class ExcursionAgent:
                 "gen_ai.usage.input_tokens.cached": resp.cached_input_tokens,
                 "gen_ai.usage.total_tokens": resp.input_tokens + resp.output_tokens,
                 "gen_ai.response.finish_reasons": json.dumps([resp.finish_reason]),
+                # Tool arguments are content: names only unless the tracer records content.
                 "gen_ai.response.tool_calls": json.dumps(
-                    [{"name": c.name, "arguments": c.arguments} for c in resp.tool_calls], ensure_ascii=False),
+                    [{"name": c.name, "arguments": c.arguments} if self.tracer.record_content
+                     else {"name": c.name} for c in resp.tool_calls], ensure_ascii=False),
                 "agent.tokens_estimated": resp.tokens_estimated,
             })
             if self.write_sentry_cost_attrs or (self.write_sentry_cost_attrs_enforce_only
@@ -169,5 +183,6 @@ class ExcursionAgent:
                 ts.mark_error(exc)
                 return False, json.dumps({"error": str(exc)}), type(exc).__name__
             text = tool_result_text(out)
-            ts.set_attribute("gen_ai.tool.call.result", text)
+            if self.tracer.record_content:
+                ts.set_attribute("gen_ai.tool.call.result", text)
             return True, text, None

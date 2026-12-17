@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "_lib"))
 
-from arena_agent.live import handle_request  # noqa: E402
+from arena_agent.live import BadRequest, handle_request, parse_body  # noqa: E402
 
 
 def client_ip(headers) -> str:
@@ -27,12 +27,10 @@ class handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         try:
-            length = min(int(self.headers.get("content-length") or 0), 8192)
-            body = json.loads(self.rfile.read(length) or b"{}")
-            if not isinstance(body, dict):
-                raise ValueError
-        except ValueError:
-            return self._send(400, {"error": "bad_json"})
+            body = parse_body(self.headers.get("content-type"), self.headers.get("content-length"),
+                              self.rfile.read)
+        except BadRequest as exc:
+            return self._send(exc.status, {"error": exc.error, "message": exc.message})
         try:
             code, payload = handle_request(body, client_ip(self.headers))
         except Exception as exc:  # noqa: BLE001

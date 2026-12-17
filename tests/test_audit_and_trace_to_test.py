@@ -43,7 +43,7 @@ def _to_sentry_rows(spans):
                "span.status": "ok" if span["status"] == "ok" else "internal_error",
                "precise.start_ts": ts[0]}
         for k in ("gen_ai.conversation.id", "gen_ai.request.model", "gen_ai.response.model", "gen_ai.tool.name",
-                  "gen_ai.tool.call.arguments", "gen_ai.response.finish_reasons", "webhook.delivery_id",
+                  "gen_ai.tool.call.arguments", "walletguard.tool.args_fingerprint", "gen_ai.response.finish_reasons", "webhook.delivery_id",
                   "error.type"):
             if a.get(k) is not None:
                 row[f"tag[{k}, string]"] = a[k]

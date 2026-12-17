@@ -294,7 +294,10 @@ class Tracer:
             "gen_ai.agent.name": agent_name,
             "gen_ai.tool.name": tool_name,
             "gen_ai.tool.description": description,
-            "gen_ai.tool.call.arguments": json.dumps(arguments, ensure_ascii=False, sort_keys=True),
+            # Arguments are content (dates, names, phone numbers). Without record_content only a
+            # fingerprint is kept, so repeated identical calls can still be spotted after the fact.
+            **({"gen_ai.tool.call.arguments": json.dumps(arguments, ensure_ascii=False, sort_keys=True)}
+               if self.record_content else {"walletguard.tool.args_fingerprint": args_fingerprint(arguments)}),
             **(extra or {}),
         }
         with self.span(f"execute_tool {tool_name}", attrs) as h:
@@ -310,20 +313,28 @@ class Tracer:
         sentry_sdk.add_breadcrumb(category="walletguard", level="warning",
                                   message=f"walletguard {mode}: {reason}", data=detail)
         verb = "stopped" if mode == "enforce" else "would stop"
-        sentry_sdk.capture_message(
-            f"WalletGuard {verb} a conversation: {reason}",
-            level="warning",
-            tags={"walletguard.trip_reason": reason, "walletguard.mode": mode,
-                  "gen_ai.conversation.id": conversation_id},
-            fingerprint=["walletguard", reason],
-            extras={"walletguard.detail": detail},
-        )
+        # Built by hand: with attach_stacktrace (on by default in sentry-sdk 3) the SDK adds the
+        # current thread's stack to message events, with local variables, after every event
+        # processor ran. Those locals are the agent's history and tool arguments. An empty
+        # "threads" value tells the SDK the event already has one.
+        sentry_sdk.capture_event({
+            "message": f"WalletGuard {verb} a conversation: {reason}",
+            "level": "warning",
+            "fingerprint": ["walletguard", reason],
+            "tags": {"walletguard.trip_reason": reason, "walletguard.mode": mode,
+                     "gen_ai.conversation.id": conversation_id},
+            "extra": {"walletguard.detail": detail},
+            "threads": {"values": []},
+        })
 
     def capture_internal(self, exc: BaseException) -> None:
         with self._lock:
             self.internal_errors.append(repr(exc))
         if self.sentry_enabled:
-            sentry_sdk.capture_exception(exc, tags={"walletguard.internal_error": True})
+            with sentry_sdk.new_scope() as scope:
+                if not self.record_content:
+                    scope.add_event_processor(_drop_frame_vars)  # keep the stack, not the locals
+                sentry_sdk.capture_exception(exc, tags={"walletguard.internal_error": True})
 
     def flush(self, timeout: float = 5.0) -> None:
         if self.sentry_enabled:
@@ -331,6 +342,30 @@ class Tracer:
 
     def export(self) -> list[dict[str, Any]]:
         return [r.to_dict() for r in self.roots]
+
+
+def _frames(event: dict[str, Any]):
+    for key in ("exception", "threads"):
+        for value in (event.get(key) or {}).get("values") or []:
+            for frame in (value.get("stacktrace") or {}).get("frames") or []:
+                yield frame
+
+
+def _drop_frame_vars(event: dict[str, Any], hint: Any = None) -> dict[str, Any]:
+    for frame in _frames(event):
+        frame.pop("vars", None)
+    return event
+
+
+def args_fingerprint(arguments: dict[str, Any] | None) -> str:
+    """Short sha256 of the canonical JSON arguments: equal calls match, the values are not kept.
+
+    Short or low-variety values (a date, a yes/no) can be guessed by hashing candidates; it hides
+    content from casual reading, it is not encryption.
+    """
+    import hashlib
+    raw = json.dumps(arguments or {}, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def messages_json(messages: list[tuple[str, str]]) -> str:

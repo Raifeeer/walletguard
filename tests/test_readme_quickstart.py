@@ -28,7 +28,7 @@ HARNESS = textwrap.dedent('''
     def estimate_tokens(messages):
         return 50 * len(messages)
 
-    def call_model(messages):
+    def call_model(messages, max_tokens=600):
         # a model stuck on a tool that keeps answering "pending"
         call = SimpleNamespace(name="check_availability", arguments={"tour": "saona", "date": "2026-12-26"})
         return SimpleNamespace(text="", tool_calls=[call], input_tokens=400 + 40 * len(messages),
@@ -54,6 +54,8 @@ def _attrs(span):
 def test_readme_quick_start_runs_and_tags_invoke_agent():
     script = HARNESS + _snippet() + textwrap.dedent('''
         reply = handle("readme-1", "Do you have 4 seats for Saona on 2026-12-26?")
+        again = handle("readme-1", "Hello? Any news?")   # latched: no model call
+        assert again == reply, (again, reply)
         import sentry_sdk
         sentry_sdk.flush(5)
         print(json.dumps({"reply": reply, "spans": got}, default=str))
@@ -65,10 +67,10 @@ def test_readme_quick_start_runs_and_tags_invoke_agent():
     assert out["reply"]  # the stop message
     spans = out["spans"]
     roots = [_attrs(s) for s in spans if _attrs(s).get("sentry.op") == "gen_ai.invoke_agent"]
-    assert len(roots) == 1
+    assert len(roots) == 2
     root = roots[0]
     assert root["walletguard.state"] == "tripped" and root["walletguard.trip_reason"] == "tool_loop"
     assert root["walletguard.model_calls"] == 3
     chats = [_attrs(s) for s in spans if _attrs(s).get("sentry.op") == "gen_ai.chat"]
-    assert len(chats) == 3 and all(c["gen_ai.cost.total_tokens"] > 0 for c in chats)
+    assert len(chats) == 3 and all(c["gen_ai.cost.total_tokens"] > 0 for c in chats)  # none on the 2nd turn
     assert "gen_ai.input.messages" not in root

@@ -92,7 +92,10 @@ def _model_event(attrs: dict[str, Any]) -> dict[str, Any]:
 def _tool_event(attrs: dict[str, Any], status: str) -> dict[str, Any]:
     ok = status in ("ok", None, "")
     return {"kind": "tool", "name": attrs.get("gen_ai.tool.name") or "unknown",
-            "arguments": _json(attrs.get("gen_ai.tool.call.arguments"), {}),
+            # Without recorded content only the fingerprint exists; equal calls still match.
+            "arguments": _json(attrs.get("gen_ai.tool.call.arguments"), None)
+            or ({"_fp": attrs["walletguard.tool.args_fingerprint"]}
+                if attrs.get("walletguard.tool.args_fingerprint") else {}),
             "ok": ok, "error_type": None if ok else attrs.get("error.type", status)}
 
 
@@ -134,7 +137,8 @@ SENTRY_FIELDS = [
     "id", "trace", "parent_span", "span.op", "span.status", "precise.start_ts",
     "tag[gen_ai.conversation.id, string]", "tag[gen_ai.request.model, string]",
     "tag[gen_ai.response.model, string]", "tag[gen_ai.tool.name, string]",
-    "tag[gen_ai.tool.call.arguments, string]", "tag[gen_ai.usage.input_tokens, number]",
+    "tag[gen_ai.tool.call.arguments, string]", "tag[walletguard.tool.args_fingerprint, string]",
+    "tag[gen_ai.usage.input_tokens, number]",
     "tag[gen_ai.usage.output_tokens, number]", "tag[gen_ai.usage.input_tokens.cached, number]",
     "tag[gen_ai.response.finish_reasons, string]",
     "tag[webhook.delivery_id, string]", "tag[error.type, string]",
@@ -214,6 +218,7 @@ def turns_from_sentry_rows(rows: list[dict[str, Any]]) -> list[Turn]:
         for r in sorted(children.get(root.get("id"), []), key=lambda r: float(r.get("precise.start_ts") or 0)):
             attrs = {k: _field(r, k) for k in ("gen_ai.request.model", "gen_ai.response.model",
                                                "gen_ai.tool.name", "gen_ai.tool.call.arguments",
+                                               "walletguard.tool.args_fingerprint",
                                                "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
                                                "gen_ai.usage.input_tokens.cached",
                                                "gen_ai.response.finish_reasons", "error.type")}
@@ -251,7 +256,7 @@ def replay(turns: list[Turn], policy: BudgetPolicy | None = None, mode: str = "o
             r in CONVERSATION_LEVEL for s in res["stops"] for r in s["reasons"])
         for i, ev in enumerate(t.events):
             if ev["kind"] == "model":
-                d = guard.before_model_call(cid, ev["model"])
+                d = guard.before_model_call(cid, ev["model"], max_output_tokens=0)
                 if d.breached:
                     breached_in_turn = True
                     res["stops"].append({"turn": res["turns"], "event": i, "reasons": list(d.reasons)})
@@ -265,11 +270,20 @@ def replay(turns: list[Turn], policy: BudgetPolicy | None = None, mode: str = "o
                         ev["input_tokens"], ev["output_tokens"], ev.get("cached_input_tokens", 0))
                     res["tokens_after_first_breach"] += ev["input_tokens"] + ev["output_tokens"]
                 guard.after_model_call(cid, ev["model"], ev["input_tokens"], ev["output_tokens"],
-                                       ev.get("cached_input_tokens", 0), ev.get("finish_reason"))
+                                       ev.get("cached_input_tokens", 0), ev.get("finish_reason"),
+                                       call_id=d.call_id)
             else:
                 guard.before_tool_call(cid, ev["name"], ev.get("arguments"))
                 guard.after_tool_call(cid, ev["name"], ev.get("arguments"), ok=ev.get("ok", True),
                                       error_type=ev.get("error_type"))
+        # A breach queued by the last events of a turn (say a third identical tool call
+        # with no model call after it) still counts: the trace burned, nothing checked it.
+        tail = guard.state(cid).pending
+        fresh = sorted(r for r in tail if not any(r in s["reasons"] for s in res["stops"]))
+        if fresh:
+            res["stops"].append({"turn": res["turns"], "event": len(t.events), "reasons": fresh})
+            if res["first_stop"] is None:
+                res["first_stop"] = {"turn": res["turns"], "event": len(t.events), "reasons": fresh}
         guard.end_turn(cid)
     for cid, res in out.items():
         res["summary"] = guard.summary(cid)

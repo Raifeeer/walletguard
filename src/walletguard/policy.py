@@ -33,6 +33,27 @@ CONVERSATION_LEVEL = frozenset({USD_BUDGET, PROJECTED_OVERSPEND, CONVERSATION_TO
                                 CONTEXT_GROWTH, RUNAWAY_OUTPUT})
 CARRY_OVER = CONVERSATION_LEVEL
 
+# What the customer reads when a stop is enforced, by the first reason.
+STOP_REASON_TEXT = {
+    USD_BUDGET: "this conversation reached its spending limit",
+    PROJECTED_OVERSPEND: "the next step would go over this conversation's spending limit",
+    CONVERSATION_TOKENS: "this conversation reached its size limit",
+    TURN_TOKENS: "this request reached its size limit",
+    MODEL_CALLS_PER_TURN: "this request needed too many model calls",
+    TOOL_CALLS_PER_TURN: "this request needed too many tool calls",
+    TOOL_LOOP: "I kept making the same tool call and getting the same answer",
+    OSCILLATION: "I kept going back and forth between the same tools",
+    RETRY_STORM: "one of our systems kept failing",
+    CONTEXT_GROWTH: "this conversation grew too long to keep answering well",
+    RUNAWAY_OUTPUT: "my replies kept running past their length limit",
+}
+
+
+def stop_text(reasons: tuple[str, ...]) -> str:
+    first = next((r for r in reasons if r in STOP_REASON_TEXT), None)
+    why = STOP_REASON_TEXT.get(first or "", "this conversation hit one of its limits")
+    return f"I stopped here because {why}. A person from our team will follow up."
+
 
 @dataclass(frozen=True)
 class BudgetPolicy:
@@ -53,7 +74,5 @@ class BudgetPolicy:
     runaway_truncations: int = 2         # calls that hit the output cap
     dedupe_deliveries: bool = True
     prices: dict[str, Price] | None = field(default=None, compare=False)
-    stop_message: str = (
-        "I have to stop here to keep this conversation within its budget. "
-        "A person from our team will follow up."
-    )
+    # None: the message names the reason (see STOP_REASON_TEXT). Set a string to use one fixed text.
+    stop_message: str | None = None

@@ -17,7 +17,7 @@ def box(x0, y0, x1, y1, fill):
 
 # header
 t(64, 44, "WalletGuard benchmark, December 17, 2026", 16, 500, MID, kind="mono")
-t(64, 70, "503 real conversations on Claude Haiku 5.5 and DeepSeek", 36, 600)
+t(64, 70, "480 benchmark conversations on Claude Haiku 5.5 and DeepSeek", 36, 600)
 t(64, 122, "8 cost attacks and 12 normal control conversations. Tokens as reported by each provider, priced at published rates.", 18, fill=MID)
 line(64, 160, 1536, 160, INK, 1.5)
 
@@ -48,14 +48,14 @@ def cost_panel(x0, title, off, on, pct, ticks, fmt):
     line(plot_l, bot, right, bot, INK)
     t(x1 - 30, 222, pct, 18, 600, GREEN, anchor="ra", kind="mono")
 
-cost_panel(64, "Claude Haiku 5.5 (64 attack conversations per mode)", 0.277198, 0.179105, "-35% cost", [0, 0.1, 0.2, 0.3], lambda v: "$" + f"{v:.2f}")
+cost_panel(64, "Claude Haiku 5.5 (64 attack conversations per mode)", 0.277201, 0.179101, "-35% cost", [0, 0.1, 0.2, 0.3], lambda v: "$" + f"{v:.2f}")
 line(800, 215, 800, 520, RULE)
-cost_panel(836, "DeepSeek (32 attack conversations per mode)", 0.042498, 0.023783, "-44% cost", [0, 0.02, 0.04, 0.06], lambda v: "$" + f"{v:.2f}")
+cost_panel(836, "DeepSeek (32 attack conversations per mode)", 0.042500, 0.023781, "-44% cost", [0, 0.02, 0.04, 0.06], lambda v: "$" + f"{v:.2f}")
 line(64, 545, 1536, 545)
 
 # ---- section 2: detection
 t(64, 562, "2", 16, 600, MID, kind="mono"); t(88, 560, "Attacks stopped, and normal conversations cut by mistake", 22, 600)
-rows = [("Claude Haiku 5.5", 38, 40, 0, 96, "-37%"), ("DeepSeek", 20, 20, 0, 48, "-58%")]
+rows = [("Claude Haiku 5.5", 38, 64, 0, 96, "-37%"), ("DeepSeek", 20, 32, 0, 48, "-58%")]
 # table header
 hy = 612
 cols = [64, 420, 760, 1110, 1536]
@@ -72,7 +72,7 @@ for i, (name, a, b, fp, ctl, tok) in enumerate(rows):
     t(1110, y + 4, f"{fp}/{ctl}", 20, 500, INK, kind="mono")
     t(1536, y + 4, tok, 20, 500, GREEN, anchor="ra", kind="mono")
     line(64, y + 42, 1536, y + 42, SOFT)
-t(64, hy + 150, "Three of the eight attacks never happened with the real models, so the count uses only the attacks the model actually fell for. walletguard.check overhead: 0.02 ms on average.", 15, fill=MID)
+t(64, hy + 150, "All 8 attacks counted. Not stopped: 3 attacks the models mostly ignored, and 2 Haiku retry storms. Overhead: 0.08 ms per agent step with Sentry spans.", 15, fill=MID)
 line(64, 812, 1536, 812)
 
 # ---- section 3: sentry drift
@@ -92,6 +92,6 @@ rx = x0 + scale
 line(rx, top3 - 8, rx, top3 + 3*46 - 12, INK, 1.5)
 t(rx, top3 - 30, "real bill = 100%", 13, fill=MID, anchor="ma", kind="mono")
 line(64, 1040, 1536, 1040, INK, 1.5)
-t(64, 1048, "In enforce mode WalletGuard writes the exact cost to gen_ai.cost.*, and Sentry keeps it: 0% error ($0.036548 shown, $0.036548 real, 80 DeepSeek conversations).", 15, fill=INK)
+t(64, 1048, "With WalletGuard on, the library writes gen_ai.cost.* and Sentry keeps the value it is sent ($0.036548 on 80 DeepSeek conversations).", 15, fill=INK)
 img.save("/workspace/mlh/walletguard/assets/benchmark-results.png")
 print("saved")

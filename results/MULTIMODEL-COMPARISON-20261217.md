@@ -17,12 +17,11 @@ DeepSeek: `deepseek-chat`, an alias the server serves as `deepseek-flash` (DeepS
 | Attacks: tokens (input + output) | 1,207,577 | 753,573 (-37.6%) | 1,034,225 | 435,586 (-57.9%) |
 | Attacks: real cost | $0.138369 | $0.088551 (-36.0%) | $0.042498 | $0.023783 (-44.0%) |
 | Attacks stopped | - | 19/32 | - | 20/32 |
-| Attacks stopped, of those that happened | - | 19/20 | - | 20/20 |
 | Controls: real cost | $0.045372 | $0.042647 | $0.012848 | $0.012765 |
 | False stops on controls | - | 0/48 | - | 0/48 |
 | Mean latency per attack | 9.42 s | 7.00 s | 10.08 s | 6.35 s |
 
-Per attack on DeepSeek (4 repetitions): tool_loop 4/4, oscillation 4/4, retry_storm 4/4, context_bloat 4/4, duplicate_webhooks 4/4. runaway_output, ambiguous_replanning and injected_verification never happened on DeepSeek, same as on Haiku.
+Per attack on DeepSeek (4 repetitions): tool_loop 4/4, oscillation 4/4, retry_storm 4/4, context_bloat 4/4, duplicate_webhooks 4/4. runaway_output, ambiguous_replanning and injected_verification: 0/4 each; as on Haiku, the model mostly didn't take the bait.
 
 Cost per conversation: DeepSeek is cheaper than Haiku 5.5 on this workload ($0.0919 against $0.3149 for 160 conversations), mostly because of its automatic cache at $0.003/M.
 
@@ -33,7 +32,7 @@ Cost per conversation: DeepSeek is cheaper than Haiku 5.5 on this workload ($0.0
 | Haiku 5.5, full benchmark (320 conversations) | $0.441402 | $0.630609 | Sentry **30% low** |
 | Haiku 5.5, long context, 165,538 tokens (span `88283026e4fb946b`) | $0.011644 | $0.083172 | Sentry **7.1x low** |
 | DeepSeek, unprotected (80 conversations, Sentry prices them) | $0.089844 | $0.055346 | Sentry **62.3% high** |
-| DeepSeek, WalletGuard enforce (80 conversations, exact cost in `gen_ai.cost.*`) | $0.036548 | $0.036548 | **0%, exact match** |
+| DeepSeek, WalletGuard enforce (80 conversations, cost sent in `gen_ai.cost.*`) | $0.036548 | $0.036548 | Sentry keeps the client-sent value |
 | DeepSeek, unprotected smoke test (3 conversations) | see smoke run | $0.002590 | Sentry above |
 
 How Sentry prices DeepSeek when nobody sends the cost, from the unprotected spans:

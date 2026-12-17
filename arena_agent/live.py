@@ -8,6 +8,12 @@ Limits, all enforced server side before DeepSeek is called:
 
 Budget counters live in Postgres (Neon over HTTPS), updated with single atomic
 statements. If the store cannot be reached the arena fails closed: no model call.
+
+Order of a request: parse and validate everything (body, JSON, mode, scenario, text,
+fault) -> reserve the request cap -> run -> settle. A request that fails validation
+never touches the store. A run that fails is settled at what it provably used: the
+spend of finished model calls plus the worst case of the one call in flight, which is
+0 when it failed before calling the model.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ from typing import Any
 
 from walletguard import BudgetPolicy, Price, Tracer, WalletGuard, price_for, register_price
 
+from . import providers as _providers
 from .agent import ExcursionAgent
 from .providers import DeepSeekProvider, ModelResponse, estimate_tokens
 from .scenarios import BY_ID
@@ -38,6 +45,11 @@ MAX_TURNS = 5
 MAX_OUTPUT_TOKENS = 600
 MAX_TEXT = 1500
 MODEL = "deepseek-chat"
+MAX_BODY_BYTES = 8192
+# Vercel kills the function at 60 s. No new model call starts after this point, and
+# provider calls are not retried here, so one 20 s call still ends before the limit.
+RUN_DEADLINE_S = 35.0
+_providers.HTTP_RETRIES = 0
 
 # What Sentry charges for deepseek-chat when the SDK does not send gen_ai.cost.*, measured
 # on 474 spans on 2026-12-17: uncached input 0.2574 / cached 0 / output 1.0287 per million.
@@ -77,25 +89,40 @@ def sentry_default_cost(input_tokens: int, cached: int, output_tokens: int) -> f
 class CappedProvider:
     """Wraps a provider and refuses to call it once a request would cross its cap."""
 
-    def __init__(self, inner: Any, cap_usd: float, max_calls: int) -> None:
+    def __init__(self, inner: Any, cap_usd: float, max_calls: int,
+                 deadline_s: float = RUN_DEADLINE_S) -> None:
         self.inner, self.cap_usd, self.max_calls = inner, cap_usd, max_calls
         self.provider, self.model = inner.provider, inner.model
         self.spent = 0.0
+        self.in_flight = 0.0   # worst case of the call running now (unknown spend if it fails)
         self.calls = 0
         self.capped = False
+        self.cap_reason: str | None = None
+        self.t0 = time.monotonic()
+        self.deadline_s = deadline_s
 
     def complete(self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                  max_tokens: int = 1024) -> ModelResponse:
         p = price_for(self.model)
         projected = p.cost(estimate_tokens(system, messages, tools), max_tokens)
-        if self.capped or self.calls >= self.max_calls or self.spent + projected > self.cap_usd:
-            self.capped = True
+        if not self.capped:
+            if self.calls >= self.max_calls or self.spent + projected > self.cap_usd:
+                self.capped, self.cap_reason = True, "request_cap"
+            elif time.monotonic() - self.t0 > self.deadline_s:
+                self.capped, self.cap_reason = True, "time_limit"
+        if self.capped:
             return ModelResponse("Arena limit reached for this request, so the model was not called again.",
                                  [], 0, 0, 0, "arena_cap")
+        self.in_flight = projected
         r = self.inner.complete(system, messages, tools, max_tokens)
+        self.in_flight = 0.0
         self.calls += 1
         self.spent += p.cost(r.input_tokens, r.output_tokens, r.cached_input_tokens)
         return r
+
+    @property
+    def provable_spend(self) -> float:
+        return self.spent + self.in_flight
 
 
 # -- budget store ------------------------------------------------------------------------
@@ -228,6 +255,63 @@ KEEP_ATTRS = ("gen_ai.request.model", "gen_ai.usage.input_tokens", "gen_ai.usage
               "agent.outcome", "error.type", "webhook.delivery_id")
 
 
+class BadRequest(ValueError):
+    def __init__(self, status: int, error: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.error, self.message = status, error, message
+
+
+def parse_body(content_type: str | None, content_length: str | None, read: Any) -> dict[str, Any]:
+    """HTTP layer checks, before anything else runs. read(n) returns at most n bytes."""
+    if (content_type or "").split(";")[0].strip().lower() != "application/json":
+        raise BadRequest(415, "unsupported_media_type", "Send Content-Type: application/json.")
+    try:
+        length = int(content_length or "")
+    except ValueError:
+        raise BadRequest(411, "length_required", "Content-Length is required.") from None
+    if length < 0:
+        raise BadRequest(400, "bad_length", "Content-Length cannot be negative.")
+    if length > MAX_BODY_BYTES:
+        raise BadRequest(413, "too_large", f"Body is limited to {MAX_BODY_BYTES} bytes.")
+    raw = read(length) if length else b""
+    try:
+        body = json.loads(raw or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        raise BadRequest(400, "bad_json", "Body is not valid JSON.") from None
+    if not isinstance(body, dict):
+        raise BadRequest(400, "bad_json", "Body must be a JSON object.")
+    return body
+
+
+def validate_request(body: Any) -> tuple[str, str, str | None, str]:
+    """Every field is checked for type and value here, before the budget store is touched."""
+    if not isinstance(body, dict):
+        raise BadRequest(400, "bad_request", "Body must be a JSON object.")
+    unknown = set(body) - {"mode", "scenario", "text", "fault"}
+    if unknown:
+        raise BadRequest(400, "bad_request", "Unknown field: " + sorted(map(str, unknown))[0][:40])
+    mode, scenario = body.get("mode"), body.get("scenario")
+    text, fault = body.get("text"), body.get("fault", "none")
+    if not isinstance(mode, str) or mode not in ("off", "enforce"):
+        raise BadRequest(400, "bad_request", "mode must be off or enforce")
+    if not isinstance(scenario, str) or (scenario != "custom" and scenario not in PRESETS):
+        raise BadRequest(400, "bad_request", "unknown scenario")
+    if text is not None and not isinstance(text, str):
+        raise BadRequest(400, "bad_request", "text must be a string")
+    if fault is None:
+        fault = "none"
+    if not isinstance(fault, str) or fault not in CUSTOM_FAULTS:
+        raise BadRequest(400, "bad_request", "fault must be one of: " + ", ".join(CUSTOM_FAULTS))
+    if scenario == "custom":
+        if not (text or "").strip():
+            raise BadRequest(400, "bad_request", "empty message")
+        if len(text or "") > MAX_TEXT:
+            raise BadRequest(400, "bad_request", f"message is limited to {MAX_TEXT} characters")
+    elif text is not None or fault != "none":
+        raise BadRequest(400, "bad_request", "text and fault only apply to the custom scenario")
+    return mode, scenario, text, fault
+
+
 def build_turns(scenario: str, text: str | None) -> tuple[str, list[tuple[str, str | None]], dict[str, str]]:
     if scenario == "custom":
         text = (text or "").strip()[:MAX_TEXT]
@@ -243,18 +327,21 @@ def build_turns(scenario: str, text: str | None) -> tuple[str, list[tuple[str, s
 
 
 def run_conversation(mode: str, scenario: str, text: str | None = None, fault: str = "none",
-                     provider: Any | None = None, tracer: Tracer | None = None) -> dict[str, Any]:
+                     provider: Any | None = None, tracer: Tracer | None = None,
+                     meter: dict[str, Any] | None = None) -> dict[str, Any]:
     if mode not in ("off", "enforce"):
         raise ValueError("mode must be off or enforce")
     title, turns, faults = build_turns(scenario, text)
     if scenario == "custom":
-        faults = dict(CUSTOM_FAULTS.get(fault, {}))
+        faults = dict(CUSTOM_FAULTS[fault])
     price = deepseek_price()
     register_price("deepseek-chat", price)
     register_price("deepseek-flash", price)
     tracer = tracer or Tracer()
     inner = provider or DeepSeekProvider(MODEL)
     capped = CappedProvider(inner, REQUEST_CAP_USD, MAX_MODEL_CALLS)
+    if meter is not None:
+        meter["capped"] = capped
     guard = WalletGuard(BudgetPolicy(), mode="enforce", tracer=tracer) if mode == "enforce" else None
     agent = ExcursionAgent(provider=capped, tracer=tracer, tools=ToolBox(faults=faults), guard=guard,
                            max_steps=MAX_MODEL_CALLS, max_output_tokens=MAX_OUTPUT_TOKENS,
@@ -314,6 +401,7 @@ def run_conversation(mode: str, scenario: str, text: str | None = None, fault: s
         "breaker": {"state": "TRIPPED" if tripped else ("WARN" if reasons else ("ARMED" if guard else "OFF")),
                     "reasons": reasons.split(",") if reasons else []},
         "arena_capped": capped.capped,
+        "arena_cap_reason": capped.cap_reason,
         "totals": {**totals, "real_cost_usd": round(real, 8), "latency_ms": round(latency_ms, 1),
                    "sentry_default_cost_usd": round(sentry_default_cost(
                        totals["input_tokens"], totals["cached_tokens"], totals["output_tokens"]), 8),
@@ -322,18 +410,19 @@ def run_conversation(mode: str, scenario: str, text: str | None = None, fault: s
     }
 
 
-def handle_request(body: dict[str, Any], ip: str, store: BudgetStore | None = None,
+def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
                    provider: Any | None = None) -> tuple[int, dict[str, Any]]:
-    store = store or BudgetStore.from_env()
-    mode = body.get("mode")
-    scenario = body.get("scenario")
+    # 1. Validate everything first. A bad request never reaches the budget store.
     try:
-        build_turns(str(scenario), body.get("text"))
-        if mode not in ("off", "enforce"):
-            raise ValueError("mode must be off or enforce")
-    except (ValueError, KeyError) as exc:
-        return 400, {"error": str(exc)}
+        mode, scenario, text, fault = validate_request(body)
+        build_turns(scenario, text)
+    except BadRequest as exc:
+        return exc.status, {"error": exc.error, "message": exc.message}
+    except ValueError as exc:
+        return 400, {"error": "bad_request", "message": str(exc)}
+    store = store or BudgetStore.from_env()
     who = ip_hash(ip or "unknown")
+    # 2. Reserve the request cap.
     try:
         st = store.status()
         ok, why = store.reserve(who, REQUEST_CAP_USD)
@@ -345,34 +434,48 @@ def handle_request(body: dict[str, Any], ip: str, store: BudgetStore | None = No
                if why == "daily_cap" else
                "You've hit this hour's limit for your connection. Try again later.")
         return 429, {"error": why, "message": msg, "budget": st}
-    actual = 0.0
+    # 3. Run, then 4. settle in finally, whatever happened.
     result: dict[str, Any] | None = None
+    meter: dict[str, Any] = {}
+    failure: str | None = None
+    spent_today: float | None = None
     try:
-        result = run_conversation(mode, scenario, body.get("text"), body.get("fault", "none"), provider=provider)
-        actual = result["totals"]["real_cost_usd"]
+        result = run_conversation(mode, scenario, text, fault, provider=provider, meter=meter)
+    except Exception as exc:  # noqa: BLE001 - settled below, reported as 502
+        failure = type(exc).__name__
     finally:
+        capped = meter.get("capped")
+        if result is not None:
+            charged = result["totals"]["real_cost_usd"]
+        else:
+            # Charge only what the run can have used: finished calls plus the worst case
+            # of the call that was in flight. Failing before the model was called costs 0.
+            charged = min(capped.provable_spend if capped else 0.0, REQUEST_CAP_USD)
+        row = {"mode": mode, "scenario": scenario,
+               "conversation_id": result["conversation_id"] if result else None,
+               "trace_id": (result["trace_ids"] or [None])[0] if result else None,
+               "tripped": bool(result and result["breaker"]["state"] == "TRIPPED"),
+               "reason": ",".join(result["breaker"]["reasons"]) if result else f"error:{failure}",
+               "input_tokens": result["totals"]["input_tokens"] if result else 0,
+               "cached_tokens": result["totals"]["cached_tokens"] if result else 0,
+               "output_tokens": result["totals"]["output_tokens"] if result else 0}
         try:
-            row = {"mode": mode, "scenario": scenario,
-                   "conversation_id": result["conversation_id"] if result else None,
-                   "trace_id": (result["trace_ids"] or [None])[0] if result else None,
-                   "tripped": bool(result and result["breaker"]["state"] == "TRIPPED"),
-                   "reason": ",".join(result["breaker"]["reasons"]) if result else "error",
-                   "input_tokens": result["totals"]["input_tokens"] if result else 0,
-                   "cached_tokens": result["totals"]["cached_tokens"] if result else 0,
-                   "output_tokens": result["totals"]["output_tokens"] if result else 0}
-            # unknown spend on error: keep the full reservation charged
-            charged = actual if result else REQUEST_CAP_USD
             spent_today = store.settle(who, REQUEST_CAP_USD, charged, day=st["day"], hour=st["hour"], row=row)
         except BudgetUnavailable:
             spent_today = None
-    assert result is not None
-    result["budget"] = {"daily_cap_usd": DAILY_CAP_USD,
-                        "spent_today_usd": round(spent_today, 6) if spent_today is not None else None,
-                        "remaining_today_usd": round(max(DAILY_CAP_USD - spent_today, 0), 6)
-                        if spent_today is not None else None,
-                        "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
-                                      "usd_per_hour": IP_MAX_USD_PER_HOUR},
-                        "request_cap_usd": REQUEST_CAP_USD}
+    budget = {"daily_cap_usd": DAILY_CAP_USD,
+              "spent_today_usd": round(spent_today, 6) if spent_today is not None else None,
+              "remaining_today_usd": round(max(DAILY_CAP_USD - spent_today, 0), 6)
+              if spent_today is not None else None,
+              "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
+                            "usd_per_hour": IP_MAX_USD_PER_HOUR},
+              "request_cap_usd": REQUEST_CAP_USD}
+    if result is None:
+        return 502, {"error": "model_error",
+                     "message": "The model call failed, so this run did not finish. Only tokens the run "
+                                "could have used were counted against the demo budget.",
+                     "budget": budget}
+    result["budget"] = budget
     return 200, result
 
 

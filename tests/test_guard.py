@@ -99,7 +99,9 @@ def test_turn_limits():
         g.before_tool_call("c", f"t{i}", {})
     d = g.before_model_call("c", "m")
     assert {MODEL_CALLS_PER_TURN, TOOL_CALLS_PER_TURN, TURN_TOKENS} <= set(d.reasons)
-    g.begin_turn("c")  # turn-level limits reset
+    assert g.begin_turn("c").should_stop  # the stop latches across turns
+    g.reset("c")
+    g.begin_turn("c")  # after reset, turn-level limits start over
     assert not g.before_model_call("c", "m").breached
 
 
