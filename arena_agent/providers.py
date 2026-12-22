@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -50,7 +51,11 @@ def estimate_tokens(*parts: Any) -> int:
 
 
 class ProviderError(RuntimeError):
-    pass
+    """A model/provider call failed. `status_code` is set when the provider answered HTTP."""
+
+    def __init__(self, message: str = "", *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 # Read at call time, so the arena can lower them (it sets HTTP_RETRIES = 0 to stay
@@ -58,6 +63,23 @@ class ProviderError(RuntimeError):
 # generating, and a second attempt would bill twice.
 HTTP_TIMEOUT_S = 20
 HTTP_RETRIES = 1
+
+_SECRETISH = re.compile(
+    r"(?i)(?:(?:authorization|x-api-key|api[_-]?key)\s*[:=]\s*\S+"
+    r"|bearer\s+\S+"
+    r"|sk-[A-Za-z0-9_\-]{10,})"
+)
+_KEY_ENV = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY")
+
+
+def safe_provider_detail(text: str, limit: int = 300) -> str:
+    """Truncate a provider error and strip anything that looks like a credential."""
+    cleaned = _SECRETISH.sub("[redacted]", text or "")
+    for name in _KEY_ENV:
+        secret = os.environ.get(name) or ""
+        if len(secret) >= 8:
+            cleaned = cleaned.replace(secret, "[redacted]")
+    return cleaned[:limit]
 
 
 def _http_post(url: str, headers: dict[str, str], body: dict[str, Any], retries: int | None = None,
@@ -75,8 +97,8 @@ def _http_post(url: str, headers: dict[str, str], body: dict[str, Any], retries:
             with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed https hosts
                 return json.loads(resp.read())
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")[:300]
-            last = ProviderError(f"HTTP {exc.code}: {detail}")
+            detail = safe_provider_detail(exc.read().decode("utf-8", "replace"))
+            last = ProviderError(f"HTTP {exc.code}: {detail}", status_code=exc.code)
             if exc.code not in (408, 409, 429, 500, 502, 503, 504, 529):
                 raise last from exc
         except (urllib.error.URLError, TimeoutError) as exc:

@@ -23,6 +23,12 @@
     const b = $("budget"); b.textContent = "";
     b.append("Today's demo budget: ", el("b", null, usd(remaining, 4)), " of " + usd(cap, 2) + " left");
   }
+  function budgetRemaining(budget) {
+    if (!budget) return null;
+    if (budget.remaining_today_usd != null) return budget.remaining_today_usd;
+    if (budget.remaining_usd != null) return budget.remaining_usd;
+    return null;
+  }
 
   document.querySelectorAll(".mode").forEach((btn) => btn.addEventListener("click", () => {
     mode = btn.dataset.mode;
@@ -73,7 +79,8 @@
         st.className = "state idle"; st.textContent = r.status === 429 ? "LIMIT" : "ERROR";
         $("reason").textContent = j.message || j.error || ("HTTP " + r.status);
         addMsg("sys", null, j.message || ("Request failed: " + (j.error || r.status)));
-        if (j.budget) setBudget(j.budget.remaining_usd, j.budget.daily_cap_usd);
+        const left = budgetRemaining(j.budget);
+        if (left != null) setBudget(left, j.budget.daily_cap_usd);
         return;
       }
       render(j);
@@ -122,7 +129,8 @@
     waterfall(j.spans);
     $("trace").textContent = j.trace_ids.join(", ") || "–";
     $("conv").textContent = j.conversation_id;
-    if (j.budget && j.budget.remaining_today_usd != null) setBudget(j.budget.remaining_today_usd, j.budget.daily_cap_usd);
+    const left = budgetRemaining(j.budget);
+    if (left != null) setBudget(left, j.budget.daily_cap_usd);
 
     history.unshift({ sc: j.title + (showingExample ? " (example)" : ""), mode: j.mode, calls: t.model_calls, tokens: t.input_tokens + t.output_tokens, cost: t.real_cost_usd, state: b, reasons: j.breaker.reasons });
     const tb = $("compare").querySelector("tbody"); tb.textContent = "";

@@ -7,7 +7,9 @@ from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "_lib"))
 
-from arena_agent.live import BadRequest, handle_request, parse_body  # noqa: E402
+from arena_agent.live import (  # noqa: E402
+    BadRequest, flush_sentry, handle_request, parse_body, report_run_failure,
+)
 
 
 def client_ip(headers) -> str:
@@ -34,7 +36,10 @@ class handler(BaseHTTPRequestHandler):
         try:
             code, payload = handle_request(body, client_ip(self.headers))
         except Exception as exc:  # noqa: BLE001
+            report_run_failure(exc)
+            flush_sentry()
             return self._send(500, {"error": "internal", "type": type(exc).__name__})
+        flush_sentry()
         self._send(code, payload)
 
     def do_GET(self) -> None:

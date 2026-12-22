@@ -21,6 +21,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -32,9 +34,16 @@ from walletguard import BudgetPolicy, Price, Tracer, WalletGuard, price_for, reg
 
 from . import providers as _providers
 from .agent import ExcursionAgent
-from .providers import DeepSeekProvider, ModelResponse, estimate_tokens
+from .providers import DeepSeekProvider, ModelResponse, estimate_tokens, safe_provider_detail
 from .scenarios import BY_ID
 from .tools import ToolBox
+
+# Serverless runtimes can freeze as soon as the handler returns. Keep the wait short
+# so a failed /api/run still answers quickly, but long enough for Sentry to send.
+SENTRY_FLUSH_TIMEOUT_S = 2.0
+_SECRET_ENV = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL",
+               "SENTRY_DSN", "ARENA_SALT")
+_HTTP_IN_MESSAGE = re.compile(r"\bHTTP (\d{3})\b")
 
 DAILY_CAP_USD = float(os.environ.get("ARENA_DAILY_CAP_USD", "0.20"))
 IP_MAX_REQUESTS_PER_HOUR = int(os.environ.get("ARENA_IP_MAX_REQUESTS", "15"))
@@ -227,6 +236,90 @@ class BudgetStore:
             return False, "daily_cap"
         return True, None
 
+
+def public_budget(*, remaining: float | None, spent: float | None = None) -> dict[str, Any]:
+    """Budget object for /api/run. remaining_usd aliases remaining_today_usd so the UI
+    can read either name; /api/status uses remaining_usd."""
+    remaining_rounded = None if remaining is None else round(remaining, 6)
+    spent_rounded = None if spent is None else round(spent, 6)
+    return {"daily_cap_usd": DAILY_CAP_USD,
+            "spent_today_usd": spent_rounded,
+            "remaining_today_usd": remaining_rounded,
+            "remaining_usd": remaining_rounded,
+            "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
+                          "usd_per_hour": IP_MAX_USD_PER_HOUR},
+            "request_cap_usd": REQUEST_CAP_USD}
+
+
+def redact_diagnostic(text: str, limit: int = 300) -> str:
+    cleaned = safe_provider_detail(text, limit=max(limit, 300) * 2)
+    for name in _SECRET_ENV:
+        secret = os.environ.get(name) or ""
+        if len(secret) >= 8:
+            cleaned = cleaned.replace(secret, "[redacted]")
+    return cleaned[:limit]
+
+
+def failure_detail(exc: BaseException) -> dict[str, Any]:
+    message = redact_diagnostic(str(exc) or type(exc).__name__)
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        match = _HTTP_IN_MESSAGE.search(str(exc) or "")
+        status = int(match.group(1)) if match else None
+    return {"error_type": type(exc).__name__, "http_status": status, "message": message}
+
+
+def _sanitize_sentry_event(event: dict[str, Any], hint: Any = None) -> dict[str, Any]:
+    """Keep the stack, drop locals, and redact credential-looking exception text."""
+    for key in ("exception", "threads"):
+        for value in (event.get(key) or {}).get("values") or []:
+            if value.get("value"):
+                value["value"] = redact_diagnostic(str(value["value"]))
+            for frame in (value.get("stacktrace") or {}).get("frames") or []:
+                frame.pop("vars", None)
+    if event.get("message"):
+        event["message"] = redact_diagnostic(str(event["message"]))
+    extra = event.get("extra")
+    if isinstance(extra, dict) and extra.get("arena.provider_message"):
+        extra["arena.provider_message"] = redact_diagnostic(str(extra["arena.provider_message"]))
+    return event
+
+
+def flush_sentry(timeout: float = SENTRY_FLUSH_TIMEOUT_S) -> None:
+    try:
+        import sentry_sdk
+    except ImportError:
+        return
+    if sentry_sdk.is_initialized():
+        sentry_sdk.flush(timeout=timeout)
+
+
+def report_run_failure(exc: BaseException) -> dict[str, Any]:
+    """Write provider/model failure details to stderr and Sentry. Never used in the public body."""
+    detail = failure_detail(exc)
+    print(
+        "arena run failed:"
+        f" type={detail['error_type']}"
+        f" http_status={detail['http_status']}"
+        f" message={detail['message']}",
+        file=sys.stderr,
+        flush=True,
+    )
+    try:
+        import sentry_sdk
+    except ImportError:
+        return detail
+    if not sentry_sdk.is_initialized():
+        return detail
+    with sentry_sdk.new_scope() as scope:
+        scope.add_event_processor(_sanitize_sentry_event)
+        scope.set_tag("arena.error_type", detail["error_type"])
+        if detail["http_status"] is not None:
+            scope.set_tag("arena.http_status", str(detail["http_status"]))
+        scope.set_extra("arena.provider_message", detail["message"])
+        sentry_sdk.capture_exception(exc)
+    return detail
+
     def settle(self, ip_hash: str, reserved: float, actual: float, *, day: str, hour: str,
                row: dict[str, Any]) -> float | None:
         out = self._db().query(SETTLE_SQL, [
@@ -350,14 +443,18 @@ def run_conversation(mode: str, scenario: str, text: str | None = None, fault: s
     cid = f"arena-{uuid.uuid4().hex[:10]}:{scenario}:{mode}"
     t0 = time.perf_counter()
     transcript = []
-    for user_text, delivery in turns:
-        r = agent.handle(cid, user_text, delivery)
-        transcript.append({"user": user_text if len(user_text) <= 280 else user_text[:240] + f"... ({len(user_text)} chars)",
-                           "reply": r.reply, "stopped": r.stopped, "skipped": r.skipped,
-                           "reasons": list(r.reasons), "model_calls": r.model_calls, "tool_calls": r.tool_calls,
-                           "hit_max_steps": r.hit_max_steps})
-    latency_ms = (time.perf_counter() - t0) * 1000
-    tracer.flush(3.0)
+    try:
+        for user_text, delivery in turns:
+            r = agent.handle(cid, user_text, delivery)
+            transcript.append({"user": user_text if len(user_text) <= 280 else user_text[:240] + f"... ({len(user_text)} chars)",
+                               "reply": r.reply, "stopped": r.stopped, "skipped": r.skipped,
+                               "reasons": list(r.reasons), "model_calls": r.model_calls, "tool_calls": r.tool_calls,
+                               "hit_max_steps": r.hit_max_steps})
+        latency_ms = (time.perf_counter() - t0) * 1000
+    finally:
+        # Flush on the failure path too: otherwise a serverless freeze can drop the
+        # spans that recorded the model error. Success still flushes before export.
+        tracer.flush(3.0)
 
     spans, t_start = [], None
     totals = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "model_calls": 0, "tool_calls": 0,
@@ -433,7 +530,9 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
         msg = ("Today's demo budget is used up. Come back tomorrow, or read the benchmark numbers below."
                if why == "daily_cap" else
                "You've hit this hour's limit for your connection. Try again later.")
-        return 429, {"error": why, "message": msg, "budget": st}
+        budget_429 = {**st, "remaining_today_usd": st.get("remaining_usd"),
+                      "remaining_usd": st.get("remaining_usd")}
+        return 429, {"error": why, "message": msg, "budget": budget_429}
     # 3. Run, then 4. settle in finally, whatever happened.
     result: dict[str, Any] | None = None
     meter: dict[str, Any] = {}
@@ -443,6 +542,7 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
         result = run_conversation(mode, scenario, text, fault, provider=provider, meter=meter)
     except Exception as exc:  # noqa: BLE001 - settled below, reported as 502
         failure = type(exc).__name__
+        report_run_failure(exc)
     finally:
         capped = meter.get("capped")
         if result is not None:
@@ -463,14 +563,13 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
             spent_today = store.settle(who, REQUEST_CAP_USD, charged, day=st["day"], hour=st["hour"], row=row)
         except BudgetUnavailable:
             spent_today = None
-    budget = {"daily_cap_usd": DAILY_CAP_USD,
-              "spent_today_usd": round(spent_today, 6) if spent_today is not None else None,
-              "remaining_today_usd": round(max(DAILY_CAP_USD - spent_today, 0), 6)
-              if spent_today is not None else None,
-              "ip_limits": {"requests_per_hour": IP_MAX_REQUESTS_PER_HOUR,
-                            "usd_per_hour": IP_MAX_USD_PER_HOUR},
-              "request_cap_usd": REQUEST_CAP_USD}
+    remaining = (round(max(DAILY_CAP_USD - spent_today, 0), 6)
+                 if spent_today is not None else None)
+    budget = public_budget(remaining=remaining, spent=spent_today)
     if result is None:
+        # Capture already happened above; flush again so the error event leaves
+        # before this serverless invocation freezes. The public body stays generic.
+        flush_sentry()
         return 502, {"error": "model_error",
                      "message": "The model call failed, so this run did not finish. Only tokens the run "
                                 "could have used were counted against the demo budget.",
