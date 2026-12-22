@@ -8,6 +8,7 @@ import sys
 import textwrap
 import threading
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -346,8 +347,19 @@ def test_run_failing_before_the_model_is_charged_zero(monkeypatch):
     assert store.spent == 0.0 and len(store.runs) == 12
 
 
+class _OffPeakClock(datetime):
+    """Fixed UTC clock, Monday 2026-12-21 15:00 UTC: outside DeepSeek peak hours."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime(2026, 12, 21, 15, 0, tzinfo=timezone.utc)
+
+
 def test_provider_failure_mid_run_charges_only_what_it_could_have_used(monkeypatch):
     monkeypatch.setattr(live, "Tracer", lambda: Tracer(use_sentry=False))
+    # handle_request registers DeepSeek's price for the current hour (peak hours double it),
+    # so pin the clock to an off-peak hour: the assertion below assumes off-peak prices.
+    monkeypatch.setattr(live, "datetime", _OffPeakClock)
     register_price("deepseek-chat", Price(0.15, 0.60, 0.003))
     store = CountingStore()
 
