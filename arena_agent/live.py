@@ -277,6 +277,14 @@ def failure_detail(exc: BaseException) -> dict[str, Any]:
     return {"error_type": type(exc).__name__, "http_status": status, "message": message}
 
 
+def failure_reason(exc: BaseException) -> str:
+    """Value stored in arena_runs.reason. HTTP status is appended when the provider sent one."""
+    detail = failure_detail(exc)
+    if detail["http_status"] is not None:
+        return f"error:{detail['error_type']}:{detail['http_status']}"
+    return f"error:{detail['error_type']}"
+
+
 def _sanitize_sentry_event(event: dict[str, Any], hint: Any = None) -> dict[str, Any]:
     """Keep the stack, drop locals, and redact credential-looking exception text."""
     for key in ("exception", "threads"):
@@ -536,7 +544,7 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
     try:
         result = run_conversation(mode, scenario, text, fault, provider=provider, meter=meter)
     except Exception as exc:  # noqa: BLE001 - settled below, reported as 502
-        failure = type(exc).__name__
+        failure = failure_reason(exc)
         report_run_failure(exc)
     finally:
         capped = meter.get("capped")
@@ -550,7 +558,7 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
                "conversation_id": result["conversation_id"] if result else None,
                "trace_id": (result["trace_ids"] or [None])[0] if result else None,
                "tripped": bool(result and result["breaker"]["state"] == "TRIPPED"),
-               "reason": ",".join(result["breaker"]["reasons"]) if result else f"error:{failure}",
+               "reason": ",".join(result["breaker"]["reasons"]) if result else (failure or "error:unknown"),
                "input_tokens": result["totals"]["input_tokens"] if result else 0,
                "cached_tokens": result["totals"]["cached_tokens"] if result else 0,
                "output_tokens": result["totals"]["output_tokens"] if result else 0}

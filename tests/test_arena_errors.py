@@ -113,7 +113,36 @@ def test_provider_failure_is_logged_privately(capsys, monkeypatch):
     assert "sk-live-secret-key-xyz" not in err
     assert "sk-live-secret-key-xyz" not in json.dumps(out)
     assert "Insufficient Balance" not in json.dumps(out)
+    assert store.runs[0]["reason"] == "error:ProviderError:402"
+
+
+def test_arena_runs_reason_includes_http_status_when_present():
+    store = MemoryStore()
+    code, out = live.handle_request(
+        {"mode": "off", "scenario": "tool_loop"}, "ip", store=store,
+        provider=Boom(ProviderError("HTTP 402: Insufficient Balance", status_code=402)))
+    assert code == 502 and out["error"] == "model_error"
+    assert "402" not in json.dumps(out)
+    assert "Insufficient Balance" not in json.dumps(out)
+    assert store.runs[0]["reason"] == "error:ProviderError:402"
+
+
+def test_arena_runs_reason_omits_status_when_provider_error_has_none():
+    store = MemoryStore()
+    code, out = live.handle_request(
+        {"mode": "off", "scenario": "tool_loop"}, "ip", store=store,
+        provider=Boom(ProviderError("network: TimeoutError")))
+    assert code == 502 and out["error"] == "model_error"
     assert store.runs[0]["reason"] == "error:ProviderError"
+
+
+def test_arena_runs_reason_omits_status_for_non_http_timeout():
+    store = MemoryStore()
+    code, _ = live.handle_request(
+        {"mode": "off", "scenario": "tool_loop"}, "ip", store=store,
+        provider=Boom(TimeoutError("read timeout")))
+    assert code == 502
+    assert store.runs[0]["reason"] == "error:TimeoutError"
 
 
 def test_safe_provider_detail_redacts_keys_and_truncates(monkeypatch):
