@@ -63,6 +63,22 @@
     $("example-note").hidden = true;
   }
 
+  function clearResults() {
+    for (const id of ["m-in", "m-cache", "m-out", "m-calls", "m-tools", "m-lat", "c-real", "c-sentry", "c-fixed", "trace", "conv"])
+      $(id).textContent = "–";
+    $("c-price").textContent = "";
+    $("c-sentry-diff").textContent = "";
+    $("c-fixed-note").textContent = "exact cost sent as gen_ai.cost.*";
+    $("span-count").textContent = "";
+    const w = $("waterfall"); w.textContent = ""; w.append(el("p", "hint", "No spans yet."));
+    if (!history.length) {
+      const tb = $("compare").querySelector("tbody"); tb.textContent = "";
+      const td = el("td", "hint", "Run the same scenario with the breaker off and on.");
+      td.colSpan = 6;
+      const tr = el("tr"); tr.append(td); tb.append(tr);
+    }
+  }
+
   async function run(payload) {
     if (busy) return;
     clearExample();
@@ -79,6 +95,7 @@
         st.className = "state idle"; st.textContent = r.status === 429 ? "LIMIT" : "ERROR";
         $("reason").textContent = j.message || j.error || ("HTTP " + r.status);
         addMsg("sys", null, j.message || ("Request failed: " + (j.error || r.status)));
+        clearResults();
         const left = budgetRemaining(j.budget);
         if (left != null) setBudget(left, j.budget.daily_cap_usd);
         return;
@@ -87,6 +104,7 @@
     } catch (e) {
       st.className = "state idle"; st.textContent = "ERROR";
       $("reason").textContent = "Network error. Try again.";
+      clearResults();
     } finally { setBusy(false); }
   }
 

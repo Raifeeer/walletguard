@@ -255,6 +255,175 @@ def test_app_js_reads_run_budget_fields_on_error():
     error_branch = src.split("if (!r.ok)", 1)[1].split("render(j);", 1)[0]
     assert "budgetRemaining(j.budget)" in error_branch
     assert "j.budget.remaining_usd" not in error_branch
+    assert "clearResults()" in error_branch
+
+
+APP_JS_ERROR_UI_SCRIPT = textwrap.dedent(r'''
+    const fs = require("fs");
+    const src = fs.readFileSync(process.argv[1], "utf8");
+
+    function node(id) {
+      const n = {
+        id: id || "",
+        className: "",
+        hidden: false,
+        disabled: false,
+        dataset: {},
+        style: {},
+        children: [],
+        _text: "",
+        _listeners: {},
+        classList: { toggle() {} },
+        setAttribute() {},
+        addEventListener(ev, fn) { this._listeners[ev] = fn; },
+        append(...xs) {
+          for (const x of xs) {
+            if (x == null) continue;
+            if (typeof x === "string") this._text += x;
+            else this.children.push(x);
+          }
+        },
+        querySelector(sel) {
+          if (sel === "tbody") return this._tbody || (this._tbody = node("tbody"));
+          return node("q");
+        },
+        querySelectorAll() { return []; },
+        focus() {},
+      };
+      Object.defineProperty(n, "textContent", {
+        get() {
+          if (this.children.length) return this.children.map((c) => c.textContent).join("");
+          return this._text;
+        },
+        set(v) { this._text = v == null ? "" : String(v); this.children = []; },
+      });
+      return n;
+    }
+
+    const ids = {};
+    for (const id of ["budget", "custom", "text", "fault", "chat", "example-note", "example-when",
+                      "state", "reason", "m-in", "m-cache", "m-out", "m-calls", "m-tools", "m-lat",
+                      "c-real", "c-price", "c-sentry", "c-sentry-diff", "c-fixed", "c-fixed-note",
+                      "waterfall", "span-count", "trace", "conv", "compare"]) {
+      ids[id] = node(id);
+    }
+    ids["example-note"].hidden = true;
+    ids["c-fixed-note"].textContent = "exact cost sent as gen_ai.cost.*";
+    ids.waterfall.append(Object.assign(node("hint"), { className: "hint", textContent: "No spans yet." }));
+
+    const modes = [node("mode-off"), node("mode-on")];
+    modes[0].dataset.mode = "off";
+    modes[1].dataset.mode = "enforce";
+    const scenario = node("sc-tool");
+    scenario.dataset.sc = "tool_loop";
+
+    global.document = {
+      getElementById: (id) => ids[id],
+      querySelectorAll: (sel) => sel === ".mode" ? modes : sel === ".sc" ? [scenario] : [],
+      createElement: (tag) => node(tag),
+      createTextNode: (text) => ({ textContent: String(text) }),
+    };
+
+    const exampleRun = {
+      transcript: [{ user: "hi", reply: "hello", stopped: false, skipped: false }],
+      breaker: { state: "OFF", reasons: [] },
+      totals: {
+        input_tokens: 3923, cached_tokens: 3200, output_tokens: 283, model_calls: 16, tool_calls: 4,
+        real_cost_usd: 0.0014, latency_ms: 3100, sentry_default_cost_usd: 0.002, sentry_corrected_cost_usd: null,
+      },
+      pricing: { input_per_m: 0.15, cached_input_per_m: 0.003, output_per_m: 0.6, peak: false },
+      spans: [{ op: "gen_ai.chat", name: "chat deepseek-chat", depth: 1, status: "ok",
+                duration_ms: 12, span_id: "abc", offset_ms: 0, attrs: { "gen_ai.usage.input_tokens": 10, "gen_ai.usage.output_tokens": 2 } }],
+      trace_ids: ["trace-example"],
+      conversation_id: "conv-example",
+      budget: { remaining_today_usd: 0.2, remaining_usd: 0.2, daily_cap_usd: 0.2 },
+      title: "Tool loop",
+      mode: "off",
+      scenario: "tool_loop",
+    };
+
+    let runImpl = async () => { throw new Error("runImpl unset"); };
+    global.fetch = async (url) => {
+      if (url === "/api/status") {
+        return { ok: true, json: async () => ({ remaining_usd: 0.2, daily_cap_usd: 0.2 }) };
+      }
+      if (url === "/example.json") {
+        return { ok: true, json: async () => ({ recorded: "today", runs: [exampleRun] }) };
+      }
+      if (url === "/api/run") return runImpl();
+      throw new Error("unexpected fetch " + url);
+    };
+
+    function fail(msg) { console.error(msg); process.exit(1); }
+    function assert(cond, msg) { if (!cond) fail(msg); }
+    const tick = () => new Promise((r) => setImmediate(r));
+
+    (async () => {
+      eval(src);
+      for (let i = 0; i < 20 && ids["m-calls"].textContent === ""; i++) await tick();
+      await tick(); await tick();
+      assert(ids["m-calls"].textContent === "16", "example should populate model calls, got " + ids["m-calls"].textContent);
+      assert(ids["c-real"].textContent === "$0.001400", "example should populate cost, got " + ids["c-real"].textContent);
+      assert(ids.waterfall.children.length > 0, "example should populate the waterfall");
+      assert(ids.trace.textContent === "trace-example", "example should populate the trace id");
+
+      runImpl = async () => ({
+        ok: false, status: 502,
+        json: async () => ({
+          error: "model_error",
+          message: "The model call failed, so this run did not finish.",
+          budget: { remaining_today_usd: 0.1982, remaining_usd: 0.1982, daily_cap_usd: 0.2 },
+        }),
+      });
+      scenario._listeners.click();
+      for (let i = 0; i < 20 && ids.state.textContent !== "ERROR"; i++) await tick();
+      await tick();
+      assert(ids.state.textContent === "ERROR", "502 should set ERROR, got " + ids.state.textContent);
+      assert(ids["m-calls"].textContent === "–", "502 should clear model calls, got " + ids["m-calls"].textContent);
+      assert(ids["m-in"].textContent === "–", "502 should clear input tokens");
+      assert(ids["c-real"].textContent === "–", "502 should clear real cost, got " + ids["c-real"].textContent);
+      assert(ids["c-sentry"].textContent === "–", "502 should clear sentry cost");
+      assert(ids.waterfall.textContent.includes("No spans yet."), "502 should empty the waterfall, got " + ids.waterfall.textContent);
+      assert(ids["span-count"].textContent === "", "502 should clear span count");
+      assert(ids.trace.textContent === "–", "502 should clear the trace id");
+      assert(ids.conv.textContent === "–", "502 should clear the conversation id");
+      assert(ids.budget.textContent.includes("$0.1982"), "502 should still update remaining budget, got " + ids.budget.textContent);
+      assert(ids.compare.querySelector("tbody").textContent.includes("Run the same scenario"),
+             "502 after the example should restore the empty compare table");
+
+      const okRun = { ...exampleRun, totals: { ...exampleRun.totals, model_calls: 3, real_cost_usd: 0.0002 },
+                      breaker: { state: "TRIPPED", reasons: ["tool_loop"] },
+                      trace_ids: ["trace-live"], conversation_id: "conv-live",
+                      budget: { remaining_today_usd: 0.197, remaining_usd: 0.197, daily_cap_usd: 0.2 } };
+      runImpl = async () => ({ ok: true, status: 200, json: async () => okRun });
+      scenario._listeners.click();
+      for (let i = 0; i < 20 && ids.state.textContent !== "TRIPPED"; i++) await tick();
+      await tick();
+      assert(ids.state.textContent === "TRIPPED", "successful run after an error should render, got " + ids.state.textContent);
+      assert(ids["m-calls"].textContent === "3", "successful run should restore metrics, got " + ids["m-calls"].textContent);
+      assert(ids.trace.textContent === "trace-live", "successful run should restore the trace id");
+
+      runImpl = async () => { throw new Error("offline"); };
+      scenario._listeners.click();
+      for (let i = 0; i < 20 && ids.reason.textContent !== "Network error. Try again."; i++) await tick();
+      await tick();
+      assert(ids.state.textContent === "ERROR", "network failure should set ERROR");
+      assert(ids["m-calls"].textContent === "–", "network failure should clear model calls, got " + ids["m-calls"].textContent);
+      assert(ids["c-real"].textContent === "–", "network failure should clear real cost");
+      assert(ids.waterfall.textContent.includes("No spans yet."), "network failure should empty the waterfall");
+      assert(ids.trace.textContent === "–", "network failure should clear the trace id");
+      console.log("ok");
+    })().catch((err) => { console.error(err); process.exit(1); });
+''')
+
+
+def test_app_js_clears_stale_results_when_run_fails():
+    subprocess.run(["node", "--check", str(APP_JS)], check=True)
+    proc = subprocess.run(["node", "-e", APP_JS_ERROR_UI_SCRIPT, str(APP_JS)],
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "ok" in proc.stdout
+
 
 
 SENTRY_FAIL_SCRIPT = textwrap.dedent(r'''
