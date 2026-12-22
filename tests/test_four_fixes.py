@@ -15,6 +15,59 @@ def _guard(**kw):
     return WalletGuard(BudgetPolicy(**kw), mode="enforce", tracer=Tracer(use_sentry=False))
 
 
+def test_booking_timeout_after_commit_keeps_delivery_deduped():
+    """create_booking saves the booking, then times out. The turn fails.
+
+    The webhook retry with the same delivery_id is skipped, so there is still one booking.
+    """
+    from arena_agent.agent import ExcursionAgent
+    from arena_agent.providers import ModelResponse, ToolCall
+    from arena_agent.tools import ToolBox
+
+    class BookThenTimeout(ToolBox):
+        def run(self, name, arguments):
+            result = super().run(name, arguments)
+            if name == "create_booking":
+                raise TimeoutError("booking API timed out after commit")
+            return result
+
+    class AskToBook:
+        provider, model = "scripted", "scripted"
+
+        def complete(self, system, messages, tools, max_tokens=1024):
+            if any(m.get("role") == "tool" for m in messages):
+                raise TimeoutError("follow-up model call failed")
+            return ModelResponse("", [ToolCall("t1", "create_booking", {
+                "tour_id": "saona", "date": "2026-12-26", "pax": 2, "customer_name": "Ada",
+            })], 40, 10, 0, "tool_calls")
+
+    tools = BookThenTimeout()
+    tracer = Tracer(use_sentry=False)
+    guard = WalletGuard(BudgetPolicy(), mode="enforce", tracer=tracer)
+    agent = ExcursionAgent(provider=AskToBook(), tracer=tracer, tools=tools, guard=guard)
+
+    # The agent catches the tool timeout and continues; the follow-up model call then fails.
+    with pytest.raises(TimeoutError):
+        agent.handle("c", "Book Saona for Ada", "wamid.book-timeout")
+    assert len(tools.bookings) == 1
+    assert "wamid.book-timeout" in guard.state("c").seen_deliveries
+
+    retry = agent.handle("c", "Book Saona for Ada", "wamid.book-timeout")
+    assert retry.skipped and DUPLICATE_DELIVERY in retry.reasons
+    assert len(tools.bookings) == 1
+
+
+def test_blocked_side_effect_tool_does_not_prevent_delivery_retry():
+    g = _guard(max_tool_calls_per_turn=0)
+    g.begin_turn("c", "wamid.blocked")
+    blocked = g.before_tool_call("c", "create_booking", {"tour_id": "saona"})
+    assert blocked.should_stop
+    assert not g.state("c").turn_side_effect
+    g.end_turn("c", ok=False)
+    retry = g.begin_turn("c", "wamid.blocked")
+    assert not retry.should_stop and not retry.breached
+
+
 def test_failed_delivery_after_create_booking_is_not_retried():
     """create_booking succeeds, the follow-up model call fails, the webhook retries.
 

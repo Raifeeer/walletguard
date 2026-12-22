@@ -73,8 +73,8 @@ class BudgetPolicy:
     max_output_tokens_per_call: int = 1_500
     runaway_truncations: int = 2         # calls that hit the output cap
     dedupe_deliveries: bool = True
-    # Successful calls of these tools commit a side effect. If one ran, a failed turn keeps
-    # its delivery_id so a webhook retry cannot book or hand off twice.
+    # Tools that may commit an external side effect. Once one is allowed to run, a failed
+    # turn keeps its delivery_id so a webhook retry cannot book or hand off twice.
     side_effect_tools: tuple[str, ...] = ("create_booking", "handoff_to_human")
     # Merged on top of DEFAULT_PRICES: listed models override, the rest of the defaults remain.
     prices: dict[str, Price] | None = field(default=None, compare=False)

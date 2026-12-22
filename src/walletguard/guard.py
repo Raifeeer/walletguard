@@ -367,6 +367,10 @@ class WalletGuard:
                 breaches[P.TOOL_CALLS_PER_TURN] = st.pending[P.TOOL_CALLS_PER_TURN]
             d = self._decide(st, breaches, point="before_tool_call", action="skip")
             return dataclasses.replace(d, message="Skipped by WalletGuard: tool call limit for this request.")
+        # The tool is about to run. A side-effecting tool may commit even if it later
+        # times out or returns ok=False, so a failed turn must not retry this delivery.
+        if name in self.policy.side_effect_tools:
+            st.turn_side_effect = True
         return GuardDecision.allow()
 
     @_fail_open
@@ -375,8 +379,6 @@ class WalletGuard:
         st = self.state(conversation_id)
         if ok:
             st.consecutive_failures[name] = 0
-            if name in self.policy.side_effect_tools:
-                st.turn_side_effect = True
             return
         st.tool_errors += 1
         st.consecutive_failures[name] += 1
@@ -390,9 +392,10 @@ class WalletGuard:
         """Close the turn and write walletguard.* on the current span.
 
         A delivery_id is remembered from begin_turn so a second copy of the same webhook
-        is skipped. If the turn failed (`ok=False`) before any side-effecting tool succeeded,
-        that id is forgotten so the webhook can be retried. If a side-effecting tool already
-        ran (see BudgetPolicy.side_effect_tools), the id stays so a retry cannot repeat it.
+        is skipped. If the turn failed (`ok=False`) before any side-effecting tool was
+        attempted, that id is forgotten so the webhook can be retried. Once a tool in
+        BudgetPolicy.side_effect_tools is allowed to run, the id stays even if the tool
+        times out or errors, because the external side effect may already have committed.
         A succeeded turn keeps the id, including when the breaker stopped it.
         """
         st = self.state(conversation_id)
