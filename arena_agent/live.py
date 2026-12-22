@@ -236,6 +236,14 @@ class BudgetStore:
             return False, "daily_cap"
         return True, None
 
+    def settle(self, ip_hash: str, reserved: float, actual: float, *, day: str, hour: str,
+               row: dict[str, Any]) -> float | None:
+        out = self._db().query(SETTLE_SQL, [
+            ip_hash, reserved, round(actual, 8), row["mode"], row["scenario"], row["conversation_id"],
+            row["trace_id"], row["tripped"], day, hour, row["reason"], row["input_tokens"],
+            row["cached_tokens"], row["output_tokens"]])
+        return float(out[0][0]) if out and out[0][0] is not None else None
+
 
 def public_budget(*, remaining: float | None, spent: float | None = None) -> dict[str, Any]:
     """Budget object for /api/run. remaining_usd aliases remaining_today_usd so the UI
@@ -319,14 +327,6 @@ def report_run_failure(exc: BaseException) -> dict[str, Any]:
         scope.set_extra("arena.provider_message", detail["message"])
         sentry_sdk.capture_exception(exc)
     return detail
-
-    def settle(self, ip_hash: str, reserved: float, actual: float, *, day: str, hour: str,
-               row: dict[str, Any]) -> float | None:
-        out = self._db().query(SETTLE_SQL, [
-            ip_hash, reserved, round(actual, 8), row["mode"], row["scenario"], row["conversation_id"],
-            row["trace_id"], row["tripped"], day, hour, row["reason"], row["input_tokens"],
-            row["cached_tokens"], row["output_tokens"]])
-        return float(out[0][0]) if out and out[0][0] is not None else None
 
 
 # -- the run ------------------------------------------------------------------------------

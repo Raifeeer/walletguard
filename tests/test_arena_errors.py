@@ -55,6 +55,12 @@ def no_sentry(monkeypatch):
     monkeypatch.setattr(live, "Tracer", lambda: Tracer(use_sentry=False))
 
 
+def test_budget_store_still_exposes_settle():
+    assert callable(getattr(live.BudgetStore, "settle", None))
+    assert callable(getattr(live.BudgetStore, "reserve", None))
+    assert callable(getattr(live.BudgetStore, "status", None))
+
+
 def test_502_budget_exposes_remaining_today_and_alias():
     store = MemoryStore(spent=0.01)
     secret = "provider-body-should-stay-private"
