@@ -125,7 +125,7 @@ def test_safe_provider_detail_redacts_keys_and_truncates(monkeypatch):
     assert len(cleaned) <= 300
 
 
-def test_failure_path_flushes_tracer(monkeypatch):
+def test_handle_request_does_not_flush_sentry_itself(monkeypatch):
     flushed = []
 
     class TrackingTracer(Tracer):
@@ -140,8 +140,67 @@ def test_failure_path_flushes_tracer(monkeypatch):
         {"mode": "off", "scenario": "tool_loop"}, "ip", store=MemoryStore(),
         provider=Boom(ProviderError("HTTP 503: upstream", status_code=503)))
     assert code == 502
-    assert flushed and flushed[0] == 3.0
-    assert sentry_flushed == [live.SENTRY_FLUSH_TIMEOUT_S]
+    assert flushed == []
+    assert sentry_flushed == []
+
+
+def test_run_handler_flushes_sentry_once_on_success_and_errors(monkeypatch):
+    import importlib.util
+    from io import BytesIO
+
+    spec = importlib.util.spec_from_file_location("arena_api_run", ROOT / "arena" / "api" / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    flushes = []
+    monkeypatch.setattr(mod, "flush_sentry", lambda timeout=live.SENTRY_FLUSH_TIMEOUT_S: flushes.append(timeout))
+
+    class FakeHandler(mod.handler):
+        def __init__(self, body: bytes, content_type: str = "application/json"):
+            self.headers = {"content-type": content_type, "content-length": str(len(body)),
+                            "x-forwarded-for": "1.2.3.4"}
+            self.rfile = BytesIO(body)
+            self.wfile = BytesIO()
+            self.sent = []
+
+        def send_response(self, code, message=None):
+            self.sent.append(code)
+
+        def send_header(self, *a, **k):
+            return None
+
+        def end_headers(self):
+            return None
+
+    def post(body: bytes, content_type: str = "application/json"):
+        h = FakeHandler(body, content_type)
+        h.do_POST()
+        return h
+
+    monkeypatch.setattr(mod, "handle_request", lambda body, ip: (200, {"ok": True}))
+    post(b'{"mode":"off","scenario":"tool_loop"}')
+    assert flushes == [live.SENTRY_FLUSH_TIMEOUT_S]
+
+    flushes.clear()
+    monkeypatch.setattr(mod, "handle_request", lambda body, ip: (502, {"error": "model_error"}))
+    post(b'{"mode":"off","scenario":"tool_loop"}')
+    assert flushes == [live.SENTRY_FLUSH_TIMEOUT_S]
+
+    flushes.clear()
+
+    def boom(body, ip):
+        raise RuntimeError("handler exploded")
+
+    monkeypatch.setattr(mod, "handle_request", boom)
+    monkeypatch.setattr(mod, "report_run_failure", lambda exc: None)
+    h = post(b'{"mode":"off","scenario":"tool_loop"}')
+    assert h.sent == [500]
+    assert flushes == [live.SENTRY_FLUSH_TIMEOUT_S]
+
+    flushes.clear()
+    post(b"{}", content_type="text/plain")
+    assert flushes == [live.SENTRY_FLUSH_TIMEOUT_S]
+    assert live.SENTRY_FLUSH_TIMEOUT_S <= 2.0
 
 
 def test_app_js_reads_run_budget_fields_on_error():
@@ -214,6 +273,8 @@ SENTRY_FAIL_SCRIPT = textwrap.dedent(r'''
 
     code, out = live.handle_request({"mode": "off", "scenario": "tool_loop"}, "ip",
                                     store=Store(), provider=Boom())
+    # Production flushes once at the HTTP handler exit, after handle_request returns.
+    live.flush_sentry()
     print(json.dumps({"code": code, "out": out, "flushed": flushed, "sentry": got}, default=str))
 ''')
 
@@ -229,8 +290,8 @@ def test_failed_run_sends_error_and_spans_to_sentry_without_leaking_into_502():
     assert "sk-live-secret-key-xyz" not in public
     assert "Authentication Fails" not in public
     assert payload["out"]["error"] == "model_error"
-    assert payload["flushed"], "expected sentry_sdk.flush on the failure path"
-    assert all(t is None or t <= 3.0 for t in payload["flushed"])
+    assert payload["flushed"] == [live.SENTRY_FLUSH_TIMEOUT_S]
+    assert live.SENTRY_FLUSH_TIMEOUT_S <= 2.0
     types = {item["type"] for item in payload["sentry"]}
     assert "event" in types
     events = [item["payload"] for item in payload["sentry"] if item["type"] == "event"]

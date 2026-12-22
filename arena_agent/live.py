@@ -38,8 +38,8 @@ from .providers import DeepSeekProvider, ModelResponse, estimate_tokens, safe_pr
 from .scenarios import BY_ID
 from .tools import ToolBox
 
-# Serverless runtimes can freeze as soon as the handler returns. Keep the wait short
-# so a failed /api/run still answers quickly, but long enough for Sentry to send.
+# One flush per /api/run, at the HTTP handler exit. Keep it short so a slow model
+# call plus this wait still stays under Vercel's 60 s limit.
 SENTRY_FLUSH_TIMEOUT_S = 2.0
 _SECRET_ENV = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL",
                "SENTRY_DSN", "ARENA_SALT")
@@ -443,18 +443,13 @@ def run_conversation(mode: str, scenario: str, text: str | None = None, fault: s
     cid = f"arena-{uuid.uuid4().hex[:10]}:{scenario}:{mode}"
     t0 = time.perf_counter()
     transcript = []
-    try:
-        for user_text, delivery in turns:
-            r = agent.handle(cid, user_text, delivery)
-            transcript.append({"user": user_text if len(user_text) <= 280 else user_text[:240] + f"... ({len(user_text)} chars)",
-                               "reply": r.reply, "stopped": r.stopped, "skipped": r.skipped,
-                               "reasons": list(r.reasons), "model_calls": r.model_calls, "tool_calls": r.tool_calls,
-                               "hit_max_steps": r.hit_max_steps})
-        latency_ms = (time.perf_counter() - t0) * 1000
-    finally:
-        # Flush on the failure path too: otherwise a serverless freeze can drop the
-        # spans that recorded the model error. Success still flushes before export.
-        tracer.flush(3.0)
+    for user_text, delivery in turns:
+        r = agent.handle(cid, user_text, delivery)
+        transcript.append({"user": user_text if len(user_text) <= 280 else user_text[:240] + f"... ({len(user_text)} chars)",
+                           "reply": r.reply, "stopped": r.stopped, "skipped": r.skipped,
+                           "reasons": list(r.reasons), "model_calls": r.model_calls, "tool_calls": r.tool_calls,
+                           "hit_max_steps": r.hit_max_steps})
+    latency_ms = (time.perf_counter() - t0) * 1000
 
     spans, t_start = [], None
     totals = {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "model_calls": 0, "tool_calls": 0,
@@ -567,9 +562,6 @@ def handle_request(body: Any, ip: str, store: BudgetStore | None = None,
                  if spent_today is not None else None)
     budget = public_budget(remaining=remaining, spent=spent_today)
     if result is None:
-        # Capture already happened above; flush again so the error event leaves
-        # before this serverless invocation freezes. The public body stays generic.
-        flush_sentry()
         return 502, {"error": "model_error",
                      "message": "The model call failed, so this run did not finish. Only tokens the run "
                                 "could have used were counted against the demo budget.",

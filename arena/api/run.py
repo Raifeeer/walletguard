@@ -28,19 +28,23 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self) -> None:
+        code, payload = 500, {"error": "internal"}
         try:
-            body = parse_body(self.headers.get("content-type"), self.headers.get("content-length"),
-                              self.rfile.read)
-        except BadRequest as exc:
-            return self._send(exc.status, {"error": exc.error, "message": exc.message})
-        try:
-            code, payload = handle_request(body, client_ip(self.headers))
-        except Exception as exc:  # noqa: BLE001
-            report_run_failure(exc)
+            try:
+                body = parse_body(self.headers.get("content-type"), self.headers.get("content-length"),
+                                  self.rfile.read)
+            except BadRequest as exc:
+                code, payload = exc.status, {"error": exc.error, "message": exc.message}
+                return
+            try:
+                code, payload = handle_request(body, client_ip(self.headers))
+            except Exception as exc:  # noqa: BLE001
+                report_run_failure(exc)
+                code, payload = 500, {"error": "internal", "type": type(exc).__name__}
+        finally:
+            # One short flush for every exit: 200, 4xx, 502, and unexpected 500s.
             flush_sentry()
-            return self._send(500, {"error": "internal", "type": type(exc).__name__})
-        flush_sentry()
-        self._send(code, payload)
+            self._send(code, payload)
 
     def do_GET(self) -> None:
         self._send(405, {"error": "use POST"})
