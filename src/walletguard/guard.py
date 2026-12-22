@@ -87,6 +87,7 @@ class ConversationState:
     truncations: int = 0
     seen_deliveries: set[str] = field(default_factory=set)
     turn_delivery_id: str | None = None
+    turn_side_effect: bool = False
     duplicates_skipped: int = 0
     # per turn
     turn_tokens: int = 0
@@ -114,6 +115,7 @@ class ConversationState:
         self.turn_tokens = self.turn_model_calls = self.turn_tool_calls = 0
         self.turn_sigs = []
         self.turn_stopped = False
+        self.turn_side_effect = False
         self.pending = {k: v for k, v in self.pending.items() if k in P.CARRY_OVER}
 
 
@@ -373,6 +375,8 @@ class WalletGuard:
         st = self.state(conversation_id)
         if ok:
             st.consecutive_failures[name] = 0
+            if name in self.policy.side_effect_tools:
+                st.turn_side_effect = True
             return
         st.tool_errors += 1
         st.consecutive_failures[name] += 1
@@ -386,13 +390,16 @@ class WalletGuard:
         """Close the turn and write walletguard.* on the current span.
 
         A delivery_id is remembered from begin_turn so a second copy of the same webhook
-        is skipped. If the turn failed (`ok=False`), that id is forgotten so the webhook
-        can be retried. A succeeded turn keeps the id, including when the breaker stopped it.
+        is skipped. If the turn failed (`ok=False`) before any side-effecting tool succeeded,
+        that id is forgotten so the webhook can be retried. If a side-effecting tool already
+        ran (see BudgetPolicy.side_effect_tools), the id stays so a retry cannot repeat it.
+        A succeeded turn keeps the id, including when the breaker stopped it.
         """
         st = self.state(conversation_id)
-        if not ok and st.turn_delivery_id is not None:
+        if not ok and st.turn_delivery_id is not None and not st.turn_side_effect:
             st.seen_deliveries.discard(st.turn_delivery_id)
         st.turn_delivery_id = None
+        st.turn_side_effect = False
         attrs = self.summary(conversation_id)
         current = self.tracer.current()
         if current is not None:

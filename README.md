@@ -24,7 +24,7 @@ The only dependency is `sentry-sdk>=3.1.0,<4`.
 
 ## Quick start
 
-One `Tracer`, shared by the guard and your agent code. `end_turn` goes in `finally` so the `walletguard.*` summary lands on the `invoke_agent` span even when the turn returns early.
+One `Tracer`, shared by the guard and your agent code. `end_turn` goes in `finally` so the `walletguard.*` summary lands on the `invoke_agent` span even when the turn returns early. Pass `ok=False` when the turn failed, so a webhook `delivery_id` can be retried if no side-effecting tool ran.
 
 ```python
 import sentry_sdk
@@ -39,15 +39,18 @@ MAX_TOKENS = 600   # what you send to the provider; WalletGuard reserves its wor
 
 def handle(conversation_id, text, delivery_id=None):
     with tracer.invoke_agent(agent_name="My agent", conversation_id=conversation_id, user_text=text):
+        turn_ok = False
         try:
             first = guard.begin_turn(conversation_id, delivery_id)
             if first.should_stop:          # a duplicate webhook (skip), or a conversation already stopped
+                turn_ok = True
                 return first.message if first.action == "stop" else None
             messages = [{"role": "user", "content": text}]
             while True:
                 d = guard.before_model_call(conversation_id, MODEL, estimate_tokens(messages),
                                             max_output_tokens=MAX_TOKENS)
                 if d.should_stop:                          # stays stopped until guard.reset()
+                    turn_ok = True
                     return d.message
                 with tracer.chat(provider="deepseek", model=MODEL, agent_name="My agent"):
                     try:
@@ -60,6 +63,7 @@ def handle(conversation_id, text, delivery_id=None):
                                            resp.cached_input_tokens, resp.finish_reason, call_id=d.call_id)
                 messages.append({"role": "assistant", "content": resp.text, "tool_calls": resp.tool_calls})
                 if not resp.tool_calls:
+                    turn_ok = True
                     return resp.text
                 for call in resp.tool_calls:
                     if guard.before_tool_call(conversation_id, call.name, call.arguments).should_stop:
@@ -71,7 +75,7 @@ def handle(conversation_id, text, delivery_id=None):
                     guard.after_tool_call(conversation_id, call.name, call.arguments, ok=ok)
                     messages.append({"role": "tool", "name": call.name, "content": out})
         finally:
-            guard.end_turn(conversation_id)   # walletguard.* on the invoke_agent span
+            guard.end_turn(conversation_id, ok=turn_ok)   # walletguard.* on the invoke_agent span
 ```
 
 `call_model`, `run_tool` and `estimate_tokens` are yours. [tests/test_readme_quickstart.py](tests/test_readme_quickstart.py) runs this exact snippet against the real sentry-sdk with an in-memory transport.
@@ -82,6 +86,7 @@ Start with `mode="observe"`. Nothing gets stopped, every breach is tagged in Sen
 
 * **Privacy.** `Tracer()` sends no prompts, replies, tool arguments or tool results to Sentry: not on spans, not in the `walletguard.trip` detail, not in the alert event (which goes out without the stack and its local variables), and not in `trace-to-test` output. Tool calls keep a short fingerprint of their arguments (`walletguard.tool.args_fingerprint`) so repeated identical calls can still be found later; it hides values from casual reading, it is not encryption. A test runs a leaky agent against an in-memory transport and checks that none of its content appears in any span or event. Pass `Tracer(record_content=True)` only for test or sandbox traffic.
 * **Stops latch.** In enforce mode, once a conversation is stopped, every later `begin_turn`, `before_model_call` and `before_tool_call` answers stop until you call `guard.reset(conversation_id)` (for example after a person took over). Spend counters survive a reset unless you pass `clear_spend=True`.
+* **Failed deliveries can be retried only before a side effect.** `begin_turn(conversation_id, delivery_id)` remembers the webhook id so a duplicate is skipped. Close the turn with `end_turn(conversation_id, ok=True)` on success, or `ok=False` when the turn failed. Retrying that same `delivery_id` is safe when the turn failed before any side-effecting tool succeeded: the model timed out, a read-only tool failed, or nothing irreversible ran. After a successful side-effecting tool, `end_turn(..., ok=False)` keeps the id in `seen_deliveries`, so a webhook retry cannot create a second booking or hand off to a human twice. The default list is `BudgetPolicy.side_effect_tools = ("create_booking", "handoff_to_human")`; set it to the irreversible tools in your agent.
 * **Spend is reserved before the call.** `before_model_call` reserves the worst case of the call (estimated input plus `max_output_tokens` at list price) and checks spent + in flight + this call against the budget, under the lock. `after_model_call(..., call_id=)` swaps it for the real cost; `release_call` drops it if the call failed. In the tests, 50 concurrent calls (threads or asyncio) against a $0.05 cap let exactly 3 through.
 * **Exact cost in Sentry.** When `after_model_call` runs inside a `gen_ai.chat` span, WalletGuard writes `gen_ai.cost.input_tokens`, `gen_ai.cost.output_tokens` and `gen_ai.cost.total_tokens` from the price table in `walletguard.pricing`. Sentry keeps client-sent values, so it shows the price-table cost instead of its own estimate. Turn it off with `WalletGuard(..., write_sentry_cost=False)`, or write it yourself with `span.record_usage(...)` or `walletguard.cost_attributes(...)`.
 * **Concurrency.** One `Tracer` and one `WalletGuard` can serve many conversations at once, from threads or asyncio tasks. The span stack is a `ContextVar`, each conversation gets its own forked Sentry scope and trace, and guard state sits behind a lock. To keep long-running workers from growing forever, the guard keeps the latest 10,000 conversations (`max_conversations`) and drops the oldest first.
@@ -170,7 +175,7 @@ The scripted provider is only for tests and the free dry run. Its tokens are est
 pip install -e ".[dev]" && pytest -W error
 ```
 
-158 tests, all offline: detectors, pricing, the auditor, 46 regressions generated from real traces, concurrency (4 asyncio tasks and 4 threads on one tracer, checked against the real sentry-sdk), and the `gen_ai.cost.*` attributes as Sentry receives them. [tests/test_hardening.py](tests/test_hardening.py) holds the adversarial ones: a stop that must hold on the next call and the next turn, 50 concurrent calls (threads and asyncio) against a $0.05 cap, 5,000 tool calls in one turn, a leaky agent checked against an in-memory Sentry transport for any prompt, reply, tool argument or tool result, and 42 malformed arena requests that must not touch the daily budget. Some tests import the demo agent, so run them from a clone; the sdist ships only the library.
+163 tests, all offline: detectors, pricing, the auditor, 46 regressions generated from real traces, concurrency (4 asyncio tasks and 4 threads on one tracer, checked against the real sentry-sdk), and the `gen_ai.cost.*` attributes as Sentry receives them. [tests/test_hardening.py](tests/test_hardening.py) holds the adversarial ones: a stop that must hold on the next call and the next turn, 50 concurrent calls (threads and asyncio) against a $0.05 cap, 5,000 tool calls in one turn, a leaky agent checked against an in-memory Sentry transport for any prompt, reply, tool argument or tool result, and 42 malformed arena requests that must not touch the daily budget. Some tests import the demo agent, so run them from a clone; the sdist ships only the library.
 
 ## Limits
 

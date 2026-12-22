@@ -52,7 +52,8 @@ def test_trace_regression(case):
                                                case["recorded_first_stop"]["event"])
 '''
 
-_POLICY_FIELDS = [f for f in BudgetPolicy.__dataclass_fields__ if f not in ("prices", "stop_message")]
+_POLICY_FIELDS = [f for f in BudgetPolicy.__dataclass_fields__
+                  if f not in ("prices", "stop_message", "side_effect_tools")]
 
 
 def _slug(text: str) -> str:

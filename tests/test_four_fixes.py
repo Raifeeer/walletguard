@@ -4,6 +4,8 @@ hours, BudgetPolicy price merge, and the tool_loop stop message.
 
 from datetime import datetime, timezone
 
+import pytest
+
 from walletguard import BudgetPolicy, Price, Tracer, WalletGuard, price_for
 from walletguard.policy import DUPLICATE_DELIVERY, TOOL_LOOP, stop_text
 from walletguard.pricing import DEFAULT_PRICES, is_deepseek_peak
@@ -11,6 +13,44 @@ from walletguard.pricing import DEFAULT_PRICES, is_deepseek_peak
 
 def _guard(**kw):
     return WalletGuard(BudgetPolicy(**kw), mode="enforce", tracer=Tracer(use_sentry=False))
+
+
+def test_failed_delivery_after_create_booking_is_not_retried():
+    """create_booking succeeds, the follow-up model call fails, the webhook retries.
+
+    The delivery_id stays deduplicated, so the retry cannot create a second booking.
+    """
+    from arena_agent.agent import ExcursionAgent
+    from arena_agent.providers import ModelResponse, ToolCall
+    from arena_agent.tools import ToolBox
+
+    class BookThenFail:
+        provider, model = "scripted", "scripted"
+
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system, messages, tools, max_tokens=1024):
+            self.calls += 1
+            if self.calls == 1:
+                return ModelResponse("", [ToolCall("t1", "create_booking", {
+                    "tour_id": "saona", "date": "2026-12-26", "pax": 2, "customer_name": "Ada",
+                })], 40, 10, 0, "tool_calls")
+            raise TimeoutError("follow-up model call failed")
+
+    tools = ToolBox()
+    tracer = Tracer(use_sentry=False)
+    guard = WalletGuard(BudgetPolicy(), mode="enforce", tracer=tracer)
+    agent = ExcursionAgent(provider=BookThenFail(), tracer=tracer, tools=tools, guard=guard)
+
+    with pytest.raises(TimeoutError):
+        agent.handle("c", "Book Saona for Ada", "wamid.book")
+    assert len(tools.bookings) == 1
+    assert "wamid.book" in guard.state("c").seen_deliveries
+
+    retry = agent.handle("c", "Book Saona for Ada", "wamid.book")
+    assert retry.skipped and DUPLICATE_DELIVERY in retry.reasons
+    assert len(tools.bookings) == 1
 
 
 def test_failed_delivery_id_can_be_retried_without_breaking_dedupe():
