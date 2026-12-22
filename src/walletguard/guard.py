@@ -86,6 +86,7 @@ class ConversationState:
     consecutive_failures: Counter = field(default_factory=Counter)
     truncations: int = 0
     seen_deliveries: set[str] = field(default_factory=set)
+    turn_delivery_id: str | None = None
     duplicates_skipped: int = 0
     # per turn
     turn_tokens: int = 0
@@ -181,10 +182,15 @@ class WalletGuard:
                                         action="skip", point="begin_turn")
                 if decision.should_stop:
                     return decision
-                # observe: record, then process it like a new turn anyway
+                # observe: record, then process it like a new turn anyway.
+                # The id is already in seen_deliveries from the first attempt; do not
+                # claim it again, or a failed observe replay would un-see a finished turn.
                 st.start_turn()
                 return decision
             st.seen_deliveries.add(delivery_id)
+            st.turn_delivery_id = delivery_id
+        else:
+            st.turn_delivery_id = None
         st.start_turn()
         if st.latched and self.mode == "enforce":
             return self._decide(st, {r: {"latched": True} for r in st.latched}, point="begin_turn",
@@ -376,8 +382,17 @@ class WalletGuard:
                                          "error_type": error_type}
 
     @_fail_open
-    def end_turn(self, conversation_id: str) -> dict[str, Any] | None:
+    def end_turn(self, conversation_id: str, *, ok: bool = True) -> dict[str, Any] | None:
+        """Close the turn and write walletguard.* on the current span.
+
+        A delivery_id is remembered from begin_turn so a second copy of the same webhook
+        is skipped. If the turn failed (`ok=False`), that id is forgotten so the webhook
+        can be retried. A succeeded turn keeps the id, including when the breaker stopped it.
+        """
         st = self.state(conversation_id)
+        if not ok and st.turn_delivery_id is not None:
+            st.seen_deliveries.discard(st.turn_delivery_id)
+        st.turn_delivery_id = None
         attrs = self.summary(conversation_id)
         current = self.tracer.current()
         if current is not None:

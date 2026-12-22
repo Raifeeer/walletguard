@@ -41,7 +41,7 @@ STOP_REASON_TEXT = {
     TURN_TOKENS: "this request reached its size limit",
     MODEL_CALLS_PER_TURN: "this request needed too many model calls",
     TOOL_CALLS_PER_TURN: "this request needed too many tool calls",
-    TOOL_LOOP: "I kept making the same tool call and getting the same answer",
+    TOOL_LOOP: "I kept making the same tool call with the same arguments",
     OSCILLATION: "I kept going back and forth between the same tools",
     RETRY_STORM: "one of our systems kept failing",
     CONTEXT_GROWTH: "this conversation grew too long to keep answering well",
@@ -73,6 +73,7 @@ class BudgetPolicy:
     max_output_tokens_per_call: int = 1_500
     runaway_truncations: int = 2         # calls that hit the output cap
     dedupe_deliveries: bool = True
+    # Merged on top of DEFAULT_PRICES: listed models override, the rest of the defaults remain.
     prices: dict[str, Price] | None = field(default=None, compare=False)
     # None: the message names the reason (see STOP_REASON_TEXT). Set a string to use one fixed text.
     stop_message: str | None = None

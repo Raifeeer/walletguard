@@ -357,9 +357,12 @@ class _OffPeakClock(datetime):
 
 def test_provider_failure_mid_run_charges_only_what_it_could_have_used(monkeypatch):
     monkeypatch.setattr(live, "Tracer", lambda: Tracer(use_sentry=False))
-    # handle_request registers DeepSeek's price for the current hour (peak hours double it),
-    # so pin the clock to an off-peak hour: the assertion below assumes off-peak prices.
+    # Default DeepSeek pricing follows the UTC clock (peak hours double it),
+    # so pin both the arena clock and the library clock to an off-peak hour:
+    # the assertion below assumes off-peak prices.
     monkeypatch.setattr(live, "datetime", _OffPeakClock)
+    monkeypatch.setattr("walletguard.pricing.utcnow",
+                        lambda: datetime(2026, 12, 21, 15, 0, tzinfo=timezone.utc))
     register_price("deepseek-chat", Price(0.15, 0.60, 0.003))
     store = CountingStore()
 

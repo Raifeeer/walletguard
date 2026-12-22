@@ -74,72 +74,76 @@ class ExcursionAgent:
                                       extra={"webhook.delivery_id": delivery_id,
                                              "agent.protected": g is not None,
                                              "agent.walletguard_mode": g.mode if g else "off"}) as span:
-            if g is not None:
-                d = g.begin_turn(conversation_id, delivery_id)
-                if d.should_stop:
-                    result.skipped = d.action == "skip"
-                    result.stopped = not result.skipped
-                    result.reasons = d.reasons
-                    result.reply = None if result.skipped else d.message
-                    span.set_attribute("agent.outcome", "skipped_duplicate" if result.skipped else "stopped")
-                    g.end_turn(conversation_id)
-                    return result
-
-            hist = self.history.setdefault(conversation_id, [])
-            hist.append({"role": "user", "content": text})
-            for _step in range(self.max_steps):
-                call_id = None
+            turn_ok = False
+            try:
                 if g is not None:
-                    d = g.before_model_call(conversation_id, model,
-                                            estimate_tokens(SYSTEM_PROMPT, hist, TOOL_DEFINITIONS),
-                                            max_output_tokens=self.max_output_tokens)
+                    d = g.begin_turn(conversation_id, delivery_id)
                     if d.should_stop:
-                        result.stopped, result.reasons, result.reply = True, d.reasons, d.message
-                        hist.append({"role": "assistant", "content": d.message or ""})
+                        result.skipped = d.action == "skip"
+                        result.stopped = not result.skipped
+                        result.reasons = d.reasons
+                        result.reply = None if result.skipped else d.message
+                        span.set_attribute("agent.outcome", "skipped_duplicate" if result.skipped else "stopped")
+                        turn_ok = True
+                        return result
+
+                hist = self.history.setdefault(conversation_id, [])
+                hist.append({"role": "user", "content": text})
+                for _step in range(self.max_steps):
+                    call_id = None
+                    if g is not None:
+                        d = g.before_model_call(conversation_id, model,
+                                                estimate_tokens(SYSTEM_PROMPT, hist, TOOL_DEFINITIONS),
+                                                max_output_tokens=self.max_output_tokens)
+                        if d.should_stop:
+                            result.stopped, result.reasons, result.reply = True, d.reasons, d.message
+                            hist.append({"role": "assistant", "content": d.message or ""})
+                            break
+                        call_id = d.call_id
+                    try:
+                        resp = self._chat(hist, model)
+                    except BaseException:
+                        if g is not None:
+                            g.release_call(conversation_id, call_id)
+                        raise
+                    result.model_calls += 1
+                    if g is not None:
+                        g.after_model_call(conversation_id, model, resp.input_tokens, resp.output_tokens,
+                                           resp.cached_input_tokens, resp.finish_reason,
+                                           cache_write_tokens=resp.cache_write_tokens, call_id=call_id)
+                    hist.append({"role": "assistant", "content": resp.text,
+                                 "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments}
+                                                for c in resp.tool_calls]})
+                    if not resp.tool_calls:
+                        result.reply = resp.text
                         break
-                    call_id = d.call_id
-                try:
-                    resp = self._chat(hist, model)
-                except BaseException:
-                    if g is not None:
-                        g.release_call(conversation_id, call_id)
-                    raise
-                result.model_calls += 1
+                    for call in resp.tool_calls:
+                        result.tool_calls += 1
+                        if g is not None:
+                            td = g.before_tool_call(conversation_id, call.name, call.arguments)
+                            if td.should_stop:
+                                hist.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                                             "content": json.dumps({"error": td.message}), "is_error": True})
+                                continue
+                        ok, content, err = self._tool(call.name, call.arguments)
+                        if g is not None:
+                            g.after_tool_call(conversation_id, call.name, call.arguments, ok=ok, error_type=err)
+                        hist.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                                     "content": content, "is_error": not ok})
+                else:
+                    result.hit_max_steps = True
+                    result.reply = "(max steps reached)"
+                span.set_attribute("agent.outcome", "stopped" if result.stopped else
+                                   ("max_steps" if result.hit_max_steps else "replied"))
+                span.set_attribute("agent.model_calls", result.model_calls)
+                span.set_attribute("agent.tool_calls", result.tool_calls)
+                if self.tracer.record_content and result.reply:
+                    span.set_attribute("gen_ai.output.messages", messages_json([("assistant", result.reply)]))
+                turn_ok = True
+                return result
+            finally:
                 if g is not None:
-                    g.after_model_call(conversation_id, model, resp.input_tokens, resp.output_tokens,
-                                       resp.cached_input_tokens, resp.finish_reason,
-                                       cache_write_tokens=resp.cache_write_tokens, call_id=call_id)
-                hist.append({"role": "assistant", "content": resp.text,
-                             "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments}
-                                            for c in resp.tool_calls]})
-                if not resp.tool_calls:
-                    result.reply = resp.text
-                    break
-                for call in resp.tool_calls:
-                    result.tool_calls += 1
-                    if g is not None:
-                        td = g.before_tool_call(conversation_id, call.name, call.arguments)
-                        if td.should_stop:
-                            hist.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
-                                         "content": json.dumps({"error": td.message}), "is_error": True})
-                            continue
-                    ok, content, err = self._tool(call.name, call.arguments)
-                    if g is not None:
-                        g.after_tool_call(conversation_id, call.name, call.arguments, ok=ok, error_type=err)
-                    hist.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
-                                 "content": content, "is_error": not ok})
-            else:
-                result.hit_max_steps = True
-                result.reply = "(max steps reached)"
-            span.set_attribute("agent.outcome", "stopped" if result.stopped else
-                               ("max_steps" if result.hit_max_steps else "replied"))
-            span.set_attribute("agent.model_calls", result.model_calls)
-            span.set_attribute("agent.tool_calls", result.tool_calls)
-            if self.tracer.record_content and result.reply:
-                span.set_attribute("gen_ai.output.messages", messages_json([("assistant", result.reply)]))
-            if g is not None:
-                g.end_turn(conversation_id)
-        return result
+                    g.end_turn(conversation_id, ok=turn_ok)
 
     def _chat(self, hist: list[dict[str, Any]], model: str) -> ModelResponse:
         with self.tracer.chat(provider=self.provider.provider, model=model, agent_name=AGENT_NAME,

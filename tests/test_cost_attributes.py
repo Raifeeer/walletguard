@@ -6,6 +6,7 @@ import sys
 import textwrap
 
 from walletguard import BudgetPolicy, Tracer, WalletGuard, cost_attributes
+from walletguard.pricing import price_for
 
 SCRIPT = textwrap.dedent('''
     import json
@@ -56,7 +57,7 @@ def test_library_emits_exact_gen_ai_cost_to_sentry():
     assert abs(haiku["gen_ai.cost.total_tokens"] - 0.0831715) < 1e-9  # shown as $0.083172
     assert haiku["gen_ai.usage.input_tokens"] == 165538 and haiku["gen_ai.usage.output_tokens"] == 161
     ds = chats[2]
-    expected = (821 * 0.15 + 3072 * 0.003 + 273 * 0.60) / 1e6
+    expected = price_for("deepseek-chat").cost(3893, 273, cached_input_tokens=3072)
     assert abs(ds["gen_ai.cost.total_tokens"] - expected) < 1e-12
     assert ds["gen_ai.usage.input_tokens.cached"] == 3072
     assert "gen_ai.cost.total_tokens" not in chats[3]  # write_sentry_cost=False
